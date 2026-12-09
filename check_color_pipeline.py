@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.expanduser("~/Applications/P900Print.app/Contents/MacOS/P900Print")
+APP = os.path.expanduser("~/Applications/Kalina Print Studio.app/Contents/MacOS/P900Print")
 SYSTEM_PPD = "/etc/cups/ppd/EPSON_SC_P900_Series.ppd"
 LOCAL_PPD = os.path.join(HERE, "EPSON_SC_P900_Series.ppd")
 OUT = os.path.join(HERE, "selftest")
@@ -173,7 +173,7 @@ def run_variant(label, pdf, expected, ppd):
 
 def main():
     if not os.path.exists(APP):
-        say("P900 Print is not installed. Run ./build.sh first.")
+        say("Kalina Print Studio is not installed at %s. Run ./build.sh first." % APP)
         return
     say("Building the test chart with the app's color pipeline (paper profile: %s)..." % PAPER)
     res = subprocess.run([APP, "--selftest", OUT, PAPER], capture_output=True, text=True)
