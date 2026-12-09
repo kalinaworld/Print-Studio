@@ -11,8 +11,7 @@ enum TestChart {
     static let H = 3300
 
     static func make() throws -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("P900Print", isDirectory: true)
+        let base = AppIdentity.supportURL
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         let url = base.appendingPathComponent("Print Studio Test Chart.tif")
 

@@ -7,6 +7,7 @@ struct P900PrintApp: App {
     @StateObject private var state = AppState.shared
 
     init() {
+        AppIdentity.adoptEarlierData()
         // Command line self test, used by check_color_pipeline.py. Never opens a window.
         // --printer p900|r3000 picks the printer model for the command line checks below.
         if let i = CommandLine.arguments.firstIndex(of: "--printer"), CommandLine.arguments.count > i + 1,
@@ -29,13 +30,13 @@ struct P900PrintApp: App {
     }
 
     var body: some Scene {
-        Window("Kalina Print Studio", id: "main") {
+        Window(Text(verbatim: AppIdentity.name), id: "main") {
             ContentView()
                 .environmentObject(state)
         }
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Kalina Print Studio") { Support.showAbout() }
+                Button("About \(AppIdentity.name)") { Support.showAbout() }
             }
             CommandGroup(replacing: .appSettings) {
                 SettingsMenuButton()

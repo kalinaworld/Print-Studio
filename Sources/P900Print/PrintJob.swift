@@ -103,7 +103,7 @@ struct PrintJob {
 
 enum PDFWriter {
     static func write(image: CGImage, layout: LayoutResult, title: String) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("P900Print", isDirectory: true)
+        let dir = AppIdentity.tempURL
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let stamp = Int(Date().timeIntervalSince1970)
         let safe = title.replacingOccurrences(of: "/", with: "-")

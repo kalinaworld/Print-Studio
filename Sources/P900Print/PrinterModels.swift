@@ -48,7 +48,8 @@ struct PrinterModel: Identifiable {
     /// Print history and ink records are kept per printer. The P900 keeps the original file names.
     var printsFile: String { id == "p900" ? "prints.json" : "prints-\(id).json" }
     var inkFile: String { id == "p900" ? "ink.json" : "ink-\(id).json" }
-    var historyFolder: String { "\(shortName) Print History" }
+    /// The original app keeps its P900 history in "P900 Print History", so this fork's P900 folder has its own name.
+    var historyFolder: String { id == "p900" ? "P900 Print History (v.RG)" : "\(shortName) Print History" }
 
     static let all: [PrinterModel] = [.p900, .p800, .r3000, .r2000]
 

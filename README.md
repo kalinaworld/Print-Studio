@@ -1,4 +1,4 @@
-# Kalina Print Studio
+# Print Studio Kalina (v.RG)
 
 A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900, SureColor P800 and Stylus Photo R3000 and R2000.
 Only the controls you use: paper (profile + media type paired), sheet size, orientation,
@@ -10,7 +10,8 @@ The app does the color conversion itself (Little CMS), the same way Photoshop Ma
 ## What this fork adds
 
 This is a fork of Noah Kalina's [Print Studio](https://github.com/kalinaworld/Print-Studio), which is built
-for the Epson SC-P900 only. The fork adds:
+for the Epson SC-P900 only. It has its own name, Print Studio Kalina (v.RG), and keeps its settings, print history and Photoshop inbox
+apart from the original's, so both apps can be installed on the same Mac. The fork adds:
 
 - **More printers.** The Epson SureColor P800 and Stylus Photo R3000 and R2000 are supported alongside the SC-P900. The app asks which printer
   to use the first time it opens, and you can switch on the Printer tab or in Settings. Each printer keeps its
@@ -101,7 +102,7 @@ and run:
     ./build.sh --open
 
 If Terminal says "permission denied", run `chmod +x build.sh` first. The first build takes a minute or two.
-The app is installed to ~/Applications/Kalina Print Studio.app (the Applications folder inside your home folder)
+The app is installed to ~/Applications/Print Studio Kalina (v.RG).app (the Applications folder inside your home folder)
 and opens when the build finishes. Run the same command again after you download a newer version.
 
 Because you built it on your own Mac, macOS does not show the "unidentified developer" warning.

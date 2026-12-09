@@ -165,7 +165,7 @@ final class MultiPagePDF {
     private(set) var count = 0
 
     init(title: String) throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("P900Print", isDirectory: true)
+        let dir = AppIdentity.tempURL
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let safe = title.replacingOccurrences(of: "/", with: "-")
         url = dir.appendingPathComponent("\(safe)-\(UUID().uuidString.prefix(8)).pdf")

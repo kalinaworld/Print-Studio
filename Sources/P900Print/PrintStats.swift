@@ -204,8 +204,7 @@ final class PrintStats: ObservableObject {
     private let dir: URL
 
     init() {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        dir = base.appendingPathComponent("P900Print", isDirectory: true)
+        dir = AppIdentity.supportURL
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         reload()
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.compactHistory() }

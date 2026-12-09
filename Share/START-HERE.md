@@ -1,4 +1,4 @@
-# Kalina Print Studio: setup for a new Mac
+# Print Studio Kalina (v.RG): setup for a new Mac
 
 A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900 and Stylus Photo R3000.
 This is a fork of Noah Kalina's SC-P900 app (github.com/kalinaworld/Print-Studio).
@@ -15,10 +15,10 @@ It is source code, so you build it once on your own Mac. That takes a few minute
     chmod +x build.sh
     ./build.sh --open
 
-It installs to `~/Applications/Kalina Print Studio.app`. Because you build it yourself, macOS won't block it.
+It installs to `~/Applications/Print Studio Kalina (v.RG).app`. Because you build it yourself, macOS won't block it.
 
 ## From Photoshop (optional)
-File > Scripts > Browse... and pick `Photoshop/SendToP900Print.jsx`. It sends a flattened copy of the open
+File > Scripts > Browse... and pick `Photoshop/SendToPrintStudioKalinaRG.jsx`. It sends a flattened copy of the open
 document to the app. You can also drag a TIFF/JPEG/PNG onto the app window.
 
 ## Things you will probably want to change

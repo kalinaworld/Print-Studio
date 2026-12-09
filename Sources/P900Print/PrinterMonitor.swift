@@ -42,7 +42,7 @@ enum JobControl {
             STATUS successful-ok
         }
         """
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("P900Print", isDirectory: true)
+        let dir = AppIdentity.tempURL
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("get-job.test")
         do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { return nil }

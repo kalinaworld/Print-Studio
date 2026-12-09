@@ -11,12 +11,12 @@ import glob, json, os, re, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.abspath(__file__))
 LOC = os.path.join(ROOT, "Localization")
 # Text that reads the same in every language (numbers, symbols, product names).
-SAME = {"cm", "%@, %@, %@", "0", "100", "%", "W", "H", "·", "+%lld", "%lld", "%lld%%", "LED", "Videodrome", "Kalina Print Studio"}
+SAME = {"cm", "%@, %@, %@", "0", "100", "%", "W", "H", "·", "+%lld", "%lld", "%lld%%", "LED", "Videodrome", "Print Studio Kalina (v.RG)"}
 
 
 def app_keys():
     out = tempfile.mkdtemp(prefix="p900-strings-")
-    build = os.path.expanduser("~/Library/Caches/P900Print-strings-build")
+    build = os.path.expanduser("~/Library/Caches/PrintStudioKalinaRG-strings-build")
     cmd = ["swift", "build", "-c", "release", "--build-system", "native", "--scratch-path", build,
            "-Xswiftc", "-emit-localized-strings", "-Xswiftc", "-emit-localized-strings-path", "-Xswiftc", out]
     res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)

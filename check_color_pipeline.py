@@ -18,7 +18,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.expanduser("~/Applications/Kalina Print Studio.app/Contents/MacOS/P900Print")
+APP = os.path.expanduser("~/Applications/Print Studio Kalina (v.RG).app/Contents/MacOS/P900Print")
 # Reference copies of the driver PPDs, used when no queue for the printer is installed.
 LOCAL_PPDS = {"r3000": os.path.join(HERE, "EPSON_Stylus_Photo_R3000.ppd")}
 OUT = os.path.join(HERE, "selftest")
@@ -174,7 +174,7 @@ def run_variant(label, pdf, expected, ppd):
 
 def main():
     if not os.path.exists(APP):
-        say("Kalina Print Studio is not installed at %s. Run ./build.sh first." % APP)
+        say("Print Studio Kalina (v.RG) is not installed at %s. Run ./build.sh first." % APP)
         return
     say("Building the test chart with the app's color pipeline (paper profile: %s)..." % (PAPER or "the printer's default"))
     res = subprocess.run([APP, "--selftest", OUT] + ([PAPER] if PAPER else []), capture_output=True, text=True)

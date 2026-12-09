@@ -1,4 +1,4 @@
-/* Kalina Print Studio. One line per piece of text: "English" = "translation";
+/* Print Studio Kalina (v.RG). One line per piece of text: "English" = "translation";
    Keep every %@, %lld and %.2f placeholder. Run check_translations.py after adding text to the app. */
 
 "My Theme" = "Mon thème";
@@ -195,7 +195,7 @@
 "All Prints" = "Toutes les impressions";
 "Print Queue" = "File d’attente";
 "Settings" = "Réglages";
-"About Kalina Print Studio" = "À propos de Kalina Print Studio";
+"About %@" = "À propos de %@";
 "Print Studio is free. If you enjoy it, consider collecting a print from " = "Print Studio est gratuit. S’il vous plaît, pensez à acquérir un tirage sur ";
 "Show Log" = "Afficher le journal";
 "Show Print Queue" = "Afficher la file d’attente";
