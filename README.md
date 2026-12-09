@@ -26,6 +26,7 @@ You can also drop a TIFF/JPEG/PNG on the window or press Cmd-O.
 ## Layout options
 
 - Fit / Full bleed / Custom / Half sheet (top, bottom, left or right, leaves the other half free, 0.5 in gap)
+- In Half sheet, the photo fills the half by default. Type W or H, or drag a corner, for an exact size; Fill half resets it
 - Position buttons for Fit and Custom
 - Crop marks (not available in Full bleed)
 

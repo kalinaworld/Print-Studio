@@ -189,6 +189,8 @@ final class PrintStats: ObservableObject {
     @Published var snapshots: [InkSnapshot] = []
     @Published var reading: InkReading?
     @Published var readNote = ""
+    /// Last time the printer answered with levels, whether or not anything changed.
+    @Published var lastChecked: Date?
 
     private let dir: URL
 
@@ -197,6 +199,7 @@ final class PrintStats: ObservableObject {
         dir = base.appendingPathComponent("P900Print", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         records = load("prints.json")
+        for i in records.indices { records[i].paper = PaperCatalog.currentName(records[i].paper) }
         snapshots = load("ink.json")
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.compactHistory() }
     }
@@ -389,6 +392,7 @@ final class PrintStats: ObservableObject {
                 }
                 if r.hasLevels {
                     self.readNote = "Levels read from the printer."
+                    self.lastChecked = Date()
                     let last = self.snapshots.last
                     if last == nil || last!.levels != r.levels {
                         self.snapshots.append(InkSnapshot(date: Date(), levels: r.levels,

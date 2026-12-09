@@ -18,6 +18,7 @@ struct PrintSession: Identifiable {
     var orientation: PaperOrientation = .auto
     var border: Double = 0
     var customScale: Double = 1
+    var halfSize: Double = 0
     var copies = 1
     var paperID = ""
     var sheetID = "letter"
@@ -95,6 +96,8 @@ final class AppState: ObservableObject {
         }
     }
     @Published var customScale: Double = 1
+    /// Half sheet: the photo's long edge in inches. 0 fills the half.
+    @Published var halfSize: Double = 0
     /// Midtone brightness for this photo, -50...50. Starts at 0 for every new photo.
     @Published var brightness: Double = 0 { didSet { scheduleGamutRefresh() } }
     /// Contrast for this photo, -50...50. Positive adds an S-curve.
@@ -434,7 +437,7 @@ final class AppState: ObservableObject {
                                     pixels: pixelSize, dpi: sourceDPI,
                                     borderInches: border, customScale: customScale,
                                     hAlign: hAlign, vAlign: vAlign, half: halfPosition,
-                                    cropMarks: cropMarks)
+                                    cropMarks: cropMarks, halfLongInches: halfSize)
     }
 
     /// Units for lengths shown in the controls. Everything is stored in inches.
@@ -472,7 +475,12 @@ final class AppState: ObservableObject {
         s += String(format: ", %.0f ppi", ppi)
         if ppi < 180 { s += ", low resolution" }
         if l.bleed { s += ", edges trimmed to fill the sheet" }
-        if mode == .half { s += ", other half left free" }
+        if mode == .half {
+            s += ", other half left free"
+            if let most = l.halfMaxLong, halfSize * 72 > most + 0.5 {
+                s += ", shrunk to fit the half"
+            }
+        }
         if mode == .custom {
             let printableW = (l.pageW - 2 * l.margin) / 72
             let printableH = (l.pageH - 2 * l.margin) / 72
@@ -540,7 +548,7 @@ final class AppState: ObservableObject {
         x.imageURL = imageURL; x.preview = preview; x.pixelSize = pixelSize
         x.sourceDPI = sourceDPI; x.sourceProfileName = sourceProfileName; x.dateTaken = dateTaken
         x.mode = mode; x.orientation = orientation; x.border = border
-        x.customScale = customScale; x.copies = copies
+        x.customScale = customScale; x.halfSize = halfSize; x.copies = copies
         x.paperID = paperID; x.sheetID = sheetID
         x.hAlign = hAlign; x.vAlign = vAlign; x.halfPosition = halfPosition
         x.cropMarks = cropMarks; x.brightness = brightness; x.contrast = contrast; x.saturation = saturation; x.logText = logText
@@ -553,7 +561,7 @@ final class AppState: ObservableObject {
         imageURL = x.imageURL; preview = x.preview; pixelSize = x.pixelSize
         sourceDPI = x.sourceDPI; sourceProfileName = x.sourceProfileName; dateTaken = x.dateTaken
         mode = x.mode; orientation = x.orientation; border = x.border
-        customScale = x.customScale; copies = x.copies
+        customScale = x.customScale; halfSize = x.halfSize; copies = x.copies
         if !x.paperID.isEmpty { paperID = x.paperID }
         sheetID = x.sheetID
         hAlign = x.hAlign; vAlign = x.vAlign; halfPosition = x.halfPosition
@@ -581,6 +589,7 @@ final class AppState: ObservableObject {
         mode = .fit
         orientation = .auto
         customScale = 1
+        halfSize = 0
         brightness = 0
         contrast = 0
         saturation = 0
@@ -698,6 +707,7 @@ final class AppState: ObservableObject {
                     self.sourceProfileName = profile
                     self.dateTaken = taken
                     self.customScale = 1
+                    self.halfSize = 0
                     self.brightness = 0
                     self.contrast = 0
                     self.saturation = 0
@@ -713,6 +723,7 @@ final class AppState: ObservableObject {
                     x.sourceProfileName = profile
                     x.dateTaken = taken
                     x.customScale = 1
+                    x.halfSize = 0
                     x.brightness = 0
                     x.contrast = 0
                     x.saturation = 0
@@ -802,6 +813,7 @@ final class AppState: ObservableObject {
     func currentSettings() -> [String: String] {
         ["paperID": paperID, "sheetID": sheetID, "orientation": orientation.rawValue,
          "mode": mode.rawValue, "border": String(border), "customScale": String(customScale),
+         "halfSize": String(halfSize),
          "brightness": String(brightness), "contrast": String(contrast), "saturation": String(saturation),
          "hAlign": hAlign.rawValue, "vAlign": vAlign.rawValue, "half": halfPosition.rawValue,
          "cropMarks": cropMarks ? "1" : "0", "intent": intent.rawValue,
@@ -818,6 +830,7 @@ final class AppState: ObservableObject {
         if let v = d["mode"], let m = LayoutMode(rawValue: v) { mode = m }
         if let v = d["border"], let x = Double(v) { border = x }
         if let v = d["customScale"], let x = Double(v), x > 0 { customScale = x }
+        halfSize = max(d["halfSize"].flatMap { Double($0) } ?? 0, 0)
         if let v = d["brightness"], let x = Double(v) { brightness = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
         if let v = d["contrast"], let x = Double(v) { contrast = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
         if let v = d["saturation"], let x = Double(v) { saturation = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
@@ -951,7 +964,7 @@ final class AppState: ObservableObject {
         }
         let settings = LayoutSettings(mode: mode, orientation: orientation, border: border,
                                        customScale: customScale, hAlign: hAlign, vAlign: vAlign,
-                                       half: halfPosition, cropMarks: cropMarks)
+                                       half: halfPosition, cropMarks: cropMarks, halfSize: halfSize)
         let job = PDFPrintJob(url: url, pages: pages, settings: settings, sheet: selectedSheet,
                               paper: paper, intent: intent, blackPoint: blackPoint,
                               tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,

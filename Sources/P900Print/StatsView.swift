@@ -81,11 +81,20 @@ struct StatsView: View {
             VStack(spacing: 8) {
                 ForEach(rows) { r in inkRow(r) }
             }
+            if let checked = stats.lastChecked {
+                Text("Last checked \(checked.formatted(date: .abbreviated, time: .standard))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let last = stats.snapshots.last {
-                Text("Updated \(last.date.formatted(date: .abbreviated, time: .shortened)) (\(last.source == "cups" ? "read from the printer" : "typed in"))")
+                Text("Levels last changed \(last.date.formatted(date: .abbreviated, time: .shortened)) (\(last.source == "cups" ? "read from the printer" : "typed in"))")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("No levels recorded yet.").font(.caption).foregroundStyle(.secondary)
+            }
+            // Say so when a check was skipped or failed, so old numbers don't pass as fresh.
+            if !stats.readNote.isEmpty && stats.readNote != "Levels read from the printer." {
+                Text(stats.readNote)
+                    .font(.caption).foregroundStyle(s.palette.accent)
             }
         }
     }

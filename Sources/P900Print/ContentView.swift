@@ -153,7 +153,7 @@ struct PreviewPane: View {
                                                      hCenter: s.hAlign == .center,
                                                      vCenter: s.vAlign == .middle,
                                                      onScale: { s.customScale = $0 })
-                                        : nil)
+                                        : halfResize(l))
                     } else if let blocked = s.pdfBlockedURL {
                         VStack(spacing: 12) {
                             Image(systemName: "doc.fill")
@@ -206,6 +206,19 @@ struct PreviewPane: View {
     }
 }
 
+extension PreviewPane {
+    /// Drag handles for half-sheet mode. The "scale" being dragged is the photo's long edge in inches.
+    fileprivate func halfResize(_ l: LayoutResult) -> ResizeInfo? {
+        guard s.mode == .half, let most = l.halfMaxLong else { return nil }
+        let side = s.halfPosition
+        return ResizeInfo(scale: Double(max(l.rect.width, l.rect.height)) / 72,
+                          hCenter: side == .top || side == .bottom,
+                          vCenter: side == .left || side == .right,
+                          onScale: { s.halfSize = $0 },
+                          limit: most / 72)
+    }
+}
+
 struct PagePreview: View {
     let layout: LayoutResult
     let image: NSImage
@@ -251,7 +264,7 @@ struct PagePreview: View {
                 let cur = max(info.scale, 0.0001)
                 let baseW = Double(r.width) / cur
                 let baseH = Double(r.height) / cur
-                let maxScale = min(layout.pageW / baseW, layout.pageH / baseH)
+                let maxScale = info.limit ?? min(layout.pageW / baseW, layout.pageH / baseH)
                 let half = CornerHandle.size / 2
                 ForEach(ResizeCorner.allCases) { c in
                     let px: CGFloat = (c.isRight ? r.maxX : r.minX) * scale
@@ -305,13 +318,14 @@ struct FeedArrow: View {
     }
 }
 
-// MARK: - Drag to resize (Custom layout)
+// MARK: - Drag to resize (Custom and Half sheet layouts)
 
 struct ResizeInfo {
     var scale: Double           // current custom scale, 1 = 100%
     var hCenter: Bool           // photo grows from the middle sideways
     var vCenter: Bool           // photo grows from the middle up and down
     var onScale: (Double) -> Void
+    var limit: Double? = nil    // largest scale allowed; nil means as big as the page
 }
 
 enum ResizeCorner: CaseIterable, Identifiable {
@@ -466,6 +480,19 @@ struct ControlsPane: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+                        HStack {
+                            Text("W")
+                            TextField("", value: halfWidthBinding, format: numberFormat)
+                                .frame(width: 60)
+                            Text("H")
+                            TextField("", value: halfHeightBinding, format: numberFormat)
+                                .frame(width: 60)
+                            Text(s.unitName)
+                            Spacer(minLength: 0)
+                            Button("Fill half") { s.halfSize = 0 }
+                                .controlSize(.small)
+                                .disabled(s.halfSize == 0)
+                        }
                         Text("Leaves the other half free for a second print of the same size, at least \(halfGapText) away.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -773,6 +800,26 @@ struct ControlsPane: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             .padding(.top, 2)
+    }
+
+    private var halfWidthBinding: Binding<Double> { halfSideBinding(width: true) }
+    private var halfHeightBinding: Binding<Double> { halfSideBinding(width: false) }
+
+    /// One side of the half-sheet photo. Typing either side sets the other from the photo's shape.
+    private func halfSideBinding(width: Bool) -> Binding<Double> {
+        Binding(get: {
+                    guard let r = s.layout?.rect else { return 0 }
+                    return Double(width ? r.width : r.height) / 72 * s.unitFactor
+                },
+                set: { v in
+                    let side = Double(width ? s.pixelSize.width : s.pixelSize.height)
+                    let long = Double(max(s.pixelSize.width, s.pixelSize.height))
+                    guard v > 0, side > 0, let r = s.layout?.rect else { return }
+                    // Leaving the field without a real change keeps "fill" as it is.
+                    let shown = Double(width ? r.width : r.height) / 72 * s.unitFactor
+                    if abs(v - shown) < 0.006 { return }
+                    s.halfSize = v / s.unitFactor * long / side
+                })
     }
 
     private var scaleBinding: Binding<Double> {

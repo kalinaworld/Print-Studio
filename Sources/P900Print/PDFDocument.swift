@@ -139,13 +139,14 @@ struct LayoutSettings {
     var vAlign: VAlign
     var half: HalfPosition
     var cropMarks: Bool
+    var halfSize: Double
 
     func layout(sheet: SheetSize, pixels: CGSize, dpi: Double) -> LayoutResult {
         LayoutEngine.compute(sheet: sheet, mode: mode, orientation: orientation,
                              pixels: pixels, dpi: dpi,
                              borderInches: border, customScale: customScale,
                              hAlign: hAlign, vAlign: vAlign, half: half,
-                             cropMarks: cropMarks)
+                             cropMarks: cropMarks, halfLongInches: halfSize)
     }
 }
 
