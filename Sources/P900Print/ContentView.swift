@@ -58,7 +58,7 @@ struct ContentView: View {
                 Menu {
                     Picker("Theme", selection: $s.themeID) {
                         ForEach(s.themes) { t in
-                            Text(t.name).tag(t.id)
+                            Text(t.displayName).tag(t.id)
                         }
                         Text(Theme.autoName).tag(Theme.autoID)
                     }
@@ -405,7 +405,7 @@ struct ControlsPane: View {
             VStack(alignment: .leading, spacing: 14) {
                 imageInfo
 
-                section("Paper") {
+                section(L("Paper")) {
                     HStack {
                         Picker("", selection: $s.paperID) {
                             ForEach(s.visiblePapers) { p in
@@ -420,14 +420,14 @@ struct ControlsPane: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         if Printer.media(p.mediaCode)?.frontOnly == true && !s.selectedSheet.frontFeed {
-                            Text("This media type only feeds from the front, which does not take this sheet size. Pick a larger sheet.")
+                            Text("This media type has to go through the \(LF(Printer.current.fineArtFeed)), which does not take this sheet size. Pick a larger sheet.")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                         }
                     }
                 }
 
-                section("Sheet") {
+                section(L("Sheet")) {
                     Picker("", selection: $s.sheetID) {
                         ForEach(SheetSize.all) { sh in
                             Text(sh.label).tag(sh.id)
@@ -444,7 +444,7 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section("Layout") {
+                section(L("Layout")) {
                     Picker("", selection: $s.mode) {
                         ForEach(LayoutMode.allCases) { m in
                             Text(m.label).tag(m)
@@ -542,7 +542,7 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section("Color") {
+                section(L("Color")) {
                     Picker("", selection: $s.intent) {
                         ForEach(Intent.allCases) { i in
                             Text(i.label).tag(i)
@@ -556,30 +556,30 @@ struct ControlsPane: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    switchRow("Black point compensation", $s.blackPoint,
-                              help: "Maps the photo's darkest black to the paper's darkest black so shadows keep their detail")
+                    switchRow(L("Black point compensation"), $s.blackPoint,
+                              help: L("Maps the photo's darkest black to the paper's darkest black so shadows keep their detail"))
 
-                    subhead("Preview")
-                    switchRow("Soft proof", $s.softProof,
-                              help: "Shows the photo on screen as the chosen paper and intent will render it, using the same conversion as the print")
+                    subhead(L("Preview"))
+                    switchRow(L("Soft proof"), $s.softProof,
+                              help: L("Shows the photo on screen as the chosen paper and intent will render it, using the same conversion as the print"))
                     if s.softProof {
-                        switchRow("Simulate paper white and black", $s.simulatePaper,
-                                  help: "Keeps the paper's own white and black instead of mapping them to screen white and black. Matte papers look flatter and a little warmer, like the real print.",
+                        switchRow(L("Simulate paper white and black"), $s.simulatePaper,
+                                  help: L("Keeps the paper's own white and black instead of mapping them to screen white and black. Matte papers look flatter and a little warmer, like the real print."),
                                   indent: true)
                     }
-                    switchRow("Highlight colors it can't print", $s.showGamut,
-                              help: "Paints the out-of-gamut colors magenta on the page preview, using the paper and intent chosen here")
+                    switchRow(L("Highlight colors it can't print"), $s.showGamut,
+                              help: L("Paints the out-of-gamut colors magenta on the page preview, using the paper and intent chosen here"))
 
                     HStack {
-                        subhead("Adjust")
+                        subhead(L("Adjust"))
                         Spacer()
                         Button("Reset all") { s.brightness = 0; s.contrast = 0; s.saturation = 0 }
                             .controlSize(.small)
                             .disabled(s.tone.isNeutral)
                     }
-                    ToneSlider(title: "Brightness", value: $s.brightness)
-                    ToneSlider(title: "Contrast", value: $s.contrast)
-                    ToneSlider(title: "Saturation", value: $s.saturation)
+                    ToneSlider(title: L("Brightness"), value: $s.brightness)
+                    ToneSlider(title: L("Contrast"), value: $s.contrast)
+                    ToneSlider(title: L("Saturation"), value: $s.saturation)
                     Text("Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -588,7 +588,7 @@ struct ControlsPane: View {
 
                 if s.isPDF {
                     Divider().opacity(0.6)
-                    section("Pages") {
+                    section(L("Pages")) {
                         HStack(spacing: 10) {
                             Button { s.goToPage(s.pdfPage - 1) } label: { Image(systemName: "chevron.left") }
                                 .disabled(s.pdfPage <= 1)
@@ -609,7 +609,7 @@ struct ControlsPane: View {
                         }
                         .pickerStyle(.segmented).labelsHidden()
                         Toggle("Last page first", isOn: $s.pdfReverse)
-                        Text(s.pageSelection.error == nil ? "Pages: \(s.selectedPages.isEmpty ? "none" : "\(s.selectedPages.count) selected")" : s.pageSelection.error!)
+                        Text(s.pageSelection.error ?? (s.selectedPages.isEmpty ? L("Pages: none") : L("Pages: \(s.selectedPages.count) selected")))
                             .font(.caption)
                             .foregroundStyle(s.pageSelection.error == nil ? Color.secondary : Color.orange)
                             .fixedSize(horizontal: false, vertical: true)
@@ -617,7 +617,7 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section("Print") {
+                section(L("Print")) {
                     if !s.isPDF {
                         Stepper("Copies: \(s.copies)", value: $s.copies, in: 1...20)
                             .padding(.bottom, 4)
@@ -740,7 +740,7 @@ struct ControlsPane: View {
     private var imageInfo: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(s.imageURL.map { $0.displayName + "." + $0.pathExtension } ?? "No image")
+                Text(s.imageURL.map { $0.displayName + "." + $0.pathExtension } ?? L("No image"))
                     .font(.headline)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -759,14 +759,14 @@ struct ControlsPane: View {
 
     private var printButtonTitle: String {
         switch s.sendState {
-        case .sending: return s.isPDF ? "Printing…" : "Sending…"
-        case .sent: return "Sent to printer"
+        case .sending: return s.isPDF ? L("Printing…") : L("Sending…")
+        case .sent: return L("Sent to printer")
         case .idle:
             if s.isPDF {
                 let n = s.selectedPages.count
-                return n == 1 ? "Print 1 page" : "Print \(n) pages"
+                return n == 1 ? L("Print 1 page") : L("Print \(n) pages")
             }
-            return s.copies > 1 ? "Print \(s.copies) copies" : "Print"
+            return s.copies > 1 ? L("Print \(s.copies) copies") : L("Print")
         }
     }
 
@@ -901,7 +901,7 @@ struct GamutAdviceView: View {
                         Button("Show where") { s.showGamut = true }
                     }
                     if let r = s.gamutReport, r.outFraction >= 0.02 {
-                        Button(s.fitting ? "Fitting…" : "Auto-fit") { s.fitColorsToPaper() }
+                        Button(s.fitting ? L("Fitting…") : L("Auto-fit")) { s.fitColorsToPaper() }
                             .disabled(s.fitting)
                             .help("Lowers Saturation just enough to bring the photo (nearly) inside what this paper can print")
                     }

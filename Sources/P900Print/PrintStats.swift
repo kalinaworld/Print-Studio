@@ -414,7 +414,7 @@ final class PrintStats: ObservableObject {
                 guard let l = local, l.hasLevels else {
                     DispatchQueue.main.async {
                         guard pid == Printer.current.id else { return }
-                        self?.readNote = "Ink check paused while a job is printing."
+                        self?.readNote = L("Ink check paused while a job is printing.")
                         if retryWhenBusy {
                             DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
                                 guard pid == Printer.current.id else { return }
@@ -433,11 +433,11 @@ final class PrintStats: ObservableObject {
                 guard let self = self, pid == Printer.current.id else { return }
                 self.reading = r
                 guard let r = r else {
-                    self.readNote = "Could not talk to the print queue \(queue)."
+                    self.readNote = L("Could not talk to the print queue \(queue).")
                     return
                 }
                 if r.hasLevels {
-                    self.readNote = "Levels read from the printer."
+                    self.readNote = L("Levels read from the printer.")
                     self.lastChecked = Date()
                     let last = self.snapshots.last
                     if last == nil || last!.levels != r.levels {
@@ -446,7 +446,7 @@ final class PrintStats: ObservableObject {
                         self.store(self.snapshots, Printer.current.inkFile)
                     }
                 } else {
-                    self.readNote = "The printer is not reporting levels right now."
+                    self.readNote = L("The printer is not reporting levels right now.")
                 }
             }
         }
@@ -495,7 +495,7 @@ final class PrintStats: ObservableObject {
                 .filter { $0.levels.count > i && $0.levels[i] >= 0 }
                 .sorted { $0.date < $1.date }
             guard let last = snaps.last else {
-                return ChannelStat(id: i, name: Ink.names[i], level: nil, since: nil,
+                return ChannelStat(id: i, name: LF(Ink.names[i]), level: nil, since: nil,
                                    usedPoints: 0, prints: 0, sqIn: 0, sheetsLeft: nil)
             }
             // A jump up of more than 10 points means a fresh cartridge went in.
@@ -514,7 +514,7 @@ final class PrintStats: ObservableObject {
             if used >= 2, sq > 0 {
                 left = Double(last.levels[i]) / (used / sq) / Ink.sqInPer13x19
             }
-            return ChannelStat(id: i, name: Ink.names[i], level: last.levels[i], since: start.date,
+            return ChannelStat(id: i, name: LF(Ink.names[i]), level: last.levels[i], since: start.date,
                                usedPoints: used, prints: prints, sqIn: sq, sheetsLeft: left)
         }
     }

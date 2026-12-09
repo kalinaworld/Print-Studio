@@ -32,7 +32,7 @@ enum GamutCheck {
                      wantMask: Bool,
                      maxSide: Int) throws -> (stats: P900GamutStats, mask: NSImage?) {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            throw PipelineError.failed("Could not read the preview image.")
+            throw PipelineError.failed(L("Could not read the preview image."))
         }
 
         let longSide = max(cg.width, cg.height)
@@ -48,7 +48,7 @@ enum GamutCheck {
             iccData = cf as Data
         } else {
             guard let srgb = CGColorSpace(name: CGColorSpace.sRGB), let cf = srgb.copyICCData() else {
-                throw PipelineError.failed("Could not create a fallback sRGB profile.")
+                throw PipelineError.failed(L("Could not create a fallback sRGB profile."))
             }
             workingCS = srgb
             iccData = cf as Data
@@ -67,7 +67,7 @@ enum GamutCheck {
             ctxOpt = makeContext(bits: 8)
         }
         guard let ctx = ctxOpt, let srcPtr = ctx.data else {
-            throw PipelineError.failed("Could not allocate the gamut check buffer.")
+            throw PipelineError.failed(L("Could not allocate the gamut check buffer."))
         }
         ctx.interpolationQuality = .high
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
@@ -130,24 +130,24 @@ enum GamutAdvice {
         case .relative:
             guard heavy else { return nil }
             if r.perceptualDiffers {
-                return Tip(text: "About \(pctText) of this photo is outside what \(r.paperName) can print. Relative clips those colors to the nearest printable color (average shift \(shift)), which can flatten detail in saturated areas. Perceptual squeezes everything in instead. Compare both with Preview PDF.",
+                return Tip(text: L("About \(pctText) of this photo is outside what \(r.paperName) can print. Relative clips those colors to the nearest printable color (average shift \(shift)), which can flatten detail in saturated areas. Perceptual squeezes everything in instead. Compare both with Preview PDF."),
                            suggest: .perceptual)
             }
-            return Tip(text: "About \(pctText) of this photo is outside what \(r.paperName) can print, but this paper's Perceptual table renders those colors the same as Relative, so switching won't help. If saturated areas look flat, ease their saturation in Photoshop.",
+            return Tip(text: L("About \(pctText) of this photo is outside what \(r.paperName) can print, but this paper's Perceptual table renders those colors the same as Relative, so switching won't help. If saturated areas look flat, ease their saturation in Photoshop."),
                        suggest: nil)
 
         case .perceptual:
             guard light else { return nil }
-            return Tip(text: "Almost everything here fits \(r.paperName) (\(pctText) is outside). Perceptual shifts all the colors slightly to make room it doesn't need. Relative keeps them exact.",
+            return Tip(text: L("Almost everything here fits \(r.paperName) (\(pctText) is outside). Perceptual shifts all the colors slightly to make room it doesn't need. Relative keeps them exact."),
                        suggest: .relative)
 
         case .saturation:
             let target: Intent = (heavy && r.perceptualDiffers) ? .perceptual : .relative
-            return Tip(text: "Saturation boosts colors and is meant for graphics. For a photograph, use \(target.label).",
+            return Tip(text: L("Saturation boosts colors and is meant for graphics. For a photograph, use \(target.label)."),
                        suggest: target)
 
         case .absolute:
-            return Tip(text: "Absolute Colorimetric is for proofing. It prints a little ink in the highlights to imitate another paper's white. For a finished print, Relative is the usual choice.",
+            return Tip(text: L("Absolute Colorimetric is for proofing. It prints a little ink in the highlights to imitate another paper's white. For a finished print, Relative is the usual choice."),
                        suggest: .relative)
         }
     }

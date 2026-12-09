@@ -26,7 +26,10 @@ struct Theme: Codable, Identifiable, Hashable {
     static let builtIn: [Theme] = [.room, .safelight, .led, .videodrome]
     /// Not a theme of its own: Control Room by day, Safelight from 6 pm to 6 am.
     static let autoID = "auto"
-    static let autoName = "Auto (Safelight at night)"
+    static var autoName: String { L("Auto (Safelight at night)") }
+
+    /// Built-in themes are shown in the app's language; your own keep the name you gave them.
+    var displayName: String { isBuiltIn ? LF(name) : name }
 
     var isBuiltIn: Bool { Theme.builtIn.contains(where: { $0.id == id }) }
 
@@ -36,14 +39,14 @@ struct Theme: Codable, Identifiable, Hashable {
     }
 
     /// The editable colors, in the order Settings lists them.
-    static let slots: [(label: String, note: String, key: WritableKeyPath<Theme, UInt32>)] = [
-        ("Accent", "buttons, sliders, highlights", \.accent),
-        ("Window", "background", \.bg),
-        ("Preview area", "behind the page and the Printer tab", \.pane),
-        ("Controls", "the settings column", \.panel),
-        ("Tiles", "cards and selected tabs", \.tile),
-        ("Lines", "borders and dividers", \.line),
-    ]
+    static var slots: [(label: String, note: String, key: WritableKeyPath<Theme, UInt32>)] { [
+        (L("Accent"), L("buttons, sliders, highlights"), \.accent),
+        (L("Window"), L("background"), \.bg),
+        (L("Preview area"), L("behind the page and the Printer tab"), \.pane),
+        (L("Controls"), L("the settings column"), \.panel),
+        (L("Tiles"), L("cards and selected tabs"), \.tile),
+        (L("Lines"), L("borders and dividers"), \.line),
+    ] }
 }
 
 struct Palette {

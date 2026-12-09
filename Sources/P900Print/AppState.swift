@@ -78,8 +78,8 @@ final class AppState: ObservableObject {
         t.id = UUID().uuidString
         let taken = Set(themes.map { $0.name })
         var n = 1
-        var name = "My Theme"
-        while taken.contains(name) { n += 1; name = "My Theme \(n)" }
+        var name = L("My Theme")
+        while taken.contains(name) { n += 1; name = L("My Theme \(n)") }
         t.name = name
         customThemes.append(t)
         themeID = t.id
@@ -110,7 +110,7 @@ final class AppState: ObservableObject {
         if model.id != Printer.current.id {
             // A print being prepared reads the printer's settings as it goes, so it has to finish first.
             if isBusy {
-                logLine("Wait until the current print has been sent before changing printers.")
+                logLine(L("Wait until the current print has been sent before changing printers."))
                 showPrinterChooser = false
                 return
             }
@@ -132,7 +132,7 @@ final class AppState: ObservableObject {
                 if !SheetSize.all.contains(where: { $0.id == sessions[i].sheetID }) { sessions[i].sheetID = "letter" }
             }
             PrintStats.shared.reload()
-            logLine("Printer set to \(model.name).")
+            logLine(L("Printer set to \(model.name)."))
         } else if let q = newQueue {
             queue = q
         }
@@ -369,7 +369,7 @@ final class AppState: ObservableObject {
                 self.gamutMask = mask
                 self.gamutOverlayFraction = fraction
                 self.softProofImage = proof
-                if let f = failure, wantMask || wantProof { self.logLine("Color preview: \(f)") }
+                if let f = failure, wantMask || wantProof { self.logLine(L("Color preview: \(f)")) }
             }
         }
     }
@@ -399,10 +399,10 @@ final class AppState: ObservableObject {
             if let start = fraction(t0.saturation) {
                 func pct(_ f: Double) -> String { f < 0.1 ? String(format: "%.1f%%", f * 100) : String(format: "%.0f%%", f * 100) }
                 if start <= target {
-                    note = "Already fits: only \(pct(start)) is outside what this paper can print."
+                    note = L("Already fits: only \(pct(start)) is outside what this paper can print.")
                 } else if let atFloor = fraction(floorSat), atFloor > target {
                     result = floorSat
-                    note = "Saturation \(Int(floorSat)) only gets this down from \(pct(start)) to \(pct(atFloor)), so I stopped there to keep the color alive. This photo is just more colorful than this paper. Easing the greens or yellows in Photoshop will do better than a global change."
+                    note = L("Saturation \(Int(floorSat)) only gets this down from \(pct(start)) to \(pct(atFloor)), so I stopped there to keep the color alive. This photo is just more colorful than this paper. Easing the greens or yellows in Photoshop will do better than a global change.")
                 } else {
                     var lo = floorSat            // known to fit
                     var hi = t0.saturation       // known not to fit
@@ -412,10 +412,10 @@ final class AppState: ObservableObject {
                     }
                     result = lo.rounded(.down)
                     let after = fraction(result) ?? target
-                    note = "Saturation set to \(Int(result)): outside the paper's range went from \(pct(start)) to \(pct(after)). Check the soft proof and add a little contrast if it feels flat."
+                    note = L("Saturation set to \(Int(result)): outside the paper's range went from \(pct(start)) to \(pct(after)). Check the soft proof and add a little contrast if it feels flat.")
                 }
             } else {
-                note = "Could not check this photo against the paper."
+                note = L("Could not check this photo against the paper.")
             }
             DispatchQueue.main.async {
                 guard let self = self else { return }
@@ -436,23 +436,23 @@ final class AppState: ObservableObject {
     /// The line under the page preview that says the picture is a soft proof.
     var proofLegend: String? {
         guard softProof, imageURL != nil else { return nil }
-        guard softProofImage != nil else { return "Rendering soft proof…" }
-        let paper = selectedPaper?.name ?? "this paper"
-        var t = "Soft proof: \(paper), \(intent.label)"
-        if blackPoint { t += ", black point compensation" }
-        if simulatePaper { t += ", paper white and black simulated" }
+        guard softProofImage != nil else { return L("Rendering soft proof…") }
+        let paper = selectedPaper?.name ?? L("this paper")
+        var t = L("Soft proof: \(paper), \(intent.label)")
+        if blackPoint { t += L(", black point compensation") }
+        if simulatePaper { t += L(", paper white and black simulated") }
         return t
     }
 
     /// The line under the page preview that explains the overlay colors.
     var gamutLegend: String? {
         guard showGamut, imageURL != nil else { return nil }
-        let paper = selectedPaper?.name ?? "this paper"
-        guard let f = gamutOverlayFraction, gamutMask != nil else { return "Checking gamut…" }
-        if f <= 0 { return "Nothing in this photo falls outside what \(paper) can print (\(intent.label))." }
+        let paper = selectedPaper?.name ?? L("this paper")
+        guard let f = gamutOverlayFraction, gamutMask != nil else { return L("Checking gamut…") }
+        if f <= 0 { return L("Nothing in this photo falls outside what \(paper) can print (\(intent.label)).") }
         let pct = f * 100
         let pctText = pct < 10 ? String(format: "%.1f%%", pct) : String(format: "%.0f%%", pct)
-        return "Magenta: outside what \(paper) can print with \(intent.label), \(pctText) of this photo."
+        return L("Magenta: outside what \(paper) can print with \(intent.label), \(pctText) of this photo.")
     }
 
     // MARK: Persistence
@@ -548,7 +548,7 @@ final class AppState: ObservableObject {
     }
 
     /// Units for lengths shown in the controls. Everything is stored in inches.
-    var unitName: String { useCM ? "cm" : "in" }
+    var unitName: String { useCM ? LF("cm") : LF("in") }
     var unitFactor: Double { useCM ? 2.54 : 1 }
 
     var canPrint: Bool {
@@ -562,37 +562,37 @@ final class AppState: ObservableObject {
             let total = pdfPageCount
             let sel = selectedPages
             if sel.isEmpty {
-                return pageSelection.error ?? "No pages match that range."
+                return pageSelection.error ?? L("No pages match that range.")
             }
             let n = sel.count
-            var s = "PDF, \(total) page\(total == 1 ? "" : "s")"
-            if n < total { s += ", \(n) selected" }
+            var s = total == 1 ? L("PDF, 1 page") : L("PDF, \(total) pages")
+            if n < total { s += L(", \(n) selected") }
             return s + "."
         }
-        guard let l = layout else { return "Open or drop an image to begin." }
+        guard let l = layout else { return L("Open or drop an image to begin.") }
         let w = l.rect.width / 72
         let h = l.rect.height / 72
         let ppi = Double(pixelSize.width) / max(Double(w), 0.01)
-        var s = String(format: "Prints %.2f × %.2f %@", Double(w) * unitFactor, Double(h) * unitFactor, unitName)
+        var s = String(format: LF("Prints %.2f × %.2f %@"), Double(w) * unitFactor, Double(h) * unitFactor, unitName)
         // Final size once trimmed at the outer edge of the white border.
         if l.trim.width > l.rect.width + 0.01 {
-            s += String(format: ", %.2f × %.2f %@ with border",
+            s += String(format: LF(", %.2f × %.2f %@ with border"),
                         Double(l.trim.width) / 72 * unitFactor, Double(l.trim.height) / 72 * unitFactor, unitName)
         }
-        s += String(format: ", %.0f ppi", ppi)
-        if ppi < 180 { s += ", low resolution" }
-        if l.bleed { s += ", edges trimmed to fill the sheet" }
+        s += String(format: LF(", %.0f ppi"), ppi)
+        if ppi < 180 { s += L(", low resolution") }
+        if l.bleed { s += L(", edges trimmed to fill the sheet") }
         if mode == .half {
-            s += ", other half left free"
+            s += L(", other half left free")
             if let most = l.halfMaxLong, halfSize * 72 > most + 0.5 {
-                s += ", shrunk to fit the half"
+                s += L(", shrunk to fit the half")
             }
         }
         if mode == .custom {
             let printableW = (l.pageW - 2 * l.margin) / 72
             let printableH = (l.pageH - 2 * l.margin) / 72
             if Double(w) > printableW + 0.01 || Double(h) > printableH + 0.01 {
-                s += ", larger than the printable area"
+                s += L(", larger than the printable area")
             }
         }
         return s
@@ -641,7 +641,7 @@ final class AppState: ObservableObject {
 
     func sessionTitle(_ x: PrintSession) -> String {
         let url = (x.id == activeID) ? imageURL : x.imageURL
-        return url?.displayName ?? "New print"
+        return url?.displayName ?? L("New print")
     }
 
     func sessionThumb(_ x: PrintSession) -> NSImage? {
@@ -766,13 +766,13 @@ final class AppState: ObservableObject {
         loading.insert(sid)
         let settings = pendingSettings
         pendingSettings = nil
-        logLine("Loading \(url.lastPathComponent)…")
+        logLine(L("Loading \(url.lastPathComponent)…"))
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else {
                 DispatchQueue.main.async {
                     guard let self = self, self.loadSeq[sid] == seq else { return }
                     self.loading.remove(sid)
-                    self.logLine("Could not open \(url.lastPathComponent).")
+                    self.logLine(L("Could not open \(url.lastPathComponent)."))
                 }
                 return
             }
@@ -784,7 +784,7 @@ final class AppState: ObservableObject {
             let h = num(kCGImagePropertyPixelHeight)
             var dpi = num(kCGImagePropertyDPIWidth)
             if dpi < 1 { dpi = 300 }
-            let profile = (props[kCGImagePropertyProfileName as String] as? String) ?? "no profile"
+            let profile = (props[kCGImagePropertyProfileName as String] as? String) ?? L("no profile")
             let orientation = Int(num(kCGImagePropertyOrientation))
             let exif = (props[kCGImagePropertyExifDictionary as String] as? [String: Any]) ?? [:]
             let rawDate = (exif[kCGImagePropertyExifDateTimeOriginal as String] as? String)
@@ -803,13 +803,13 @@ final class AppState: ObservableObject {
                 guard let self = self, self.loadSeq[sid] == seq else { return }
                 self.loading.remove(sid)
                 guard w > 0, h > 0 else {
-                    self.logLine("Could not read the size of \(url.lastPathComponent).")
+                    self.logLine(L("Could not read the size of \(url.lastPathComponent)."))
                     return
                 }
                 let image: NSImage? = thumb.map { NSImage(cgImage: $0, size: .zero) }
-                var msg = "Loaded \(url.lastPathComponent): \(Int(w)) × \(Int(h)) px, \(Int(dpi)) ppi, \(profile)."
+                var msg = L("Loaded \(url.lastPathComponent): \(Int(w)) × \(Int(h)) px, \(Int(dpi)) ppi, \(profile).")
                 if orientation > 1 {
-                    msg += "\nNote: the file has an EXIF rotation flag, which is not applied when printing."
+                    msg += L("\nNote: the file has an EXIF rotation flag, which is not applied when printing.")
                 }
                 if sid == self.activeID {
                     self.imageURL = url
@@ -848,10 +848,10 @@ final class AppState: ObservableObject {
     }
 
     private func loadPDF(url: URL) {
-        logLine("Loading \(url.lastPathComponent)…")
+        logLine(L("Loading \(url.lastPathComponent)…"))
         clearLive()
         guard let doc = PDFPages.open(url) else {
-            logLine("Could not open \(url.lastPathComponent) as a PDF. If it is password protected, save an unlocked copy first.")
+            logLine(L("Could not open \(url.lastPathComponent) as a PDF. If it is password protected, save an unlocked copy first."))
             return
         }
         let n = doc.numberOfPages
@@ -861,7 +861,7 @@ final class AppState: ObservableObject {
         pdfRange = ""
         pdfFilter = .all
         pdfReverse = false
-        logLine("Loaded \(url.lastPathComponent): \(n) page\(n == 1 ? "" : "s").")
+        logLine(n == 1 ? L("Loaded \(url.lastPathComponent): 1 page.") : L("Loaded \(url.lastPathComponent): \(n) pages."))
         if let page = doc.page(at: 1) {
             let size = PDFPages.pageSize(page)
             let px = CGSize(width: (Double(size.width) / 72 * Printer.targetPPI).rounded(),
@@ -980,7 +980,7 @@ final class AppState: ObservableObject {
                     self?.load(url: u)
                 }
             } catch {
-                DispatchQueue.main.async { self?.logLine("Error: \(error.localizedDescription)") }
+                DispatchQueue.main.async { self?.logLine(L("Error: \(error.localizedDescription)")) }
             }
         }
     }
@@ -992,11 +992,11 @@ final class AppState: ObservableObject {
         guard !isBusy, let url = imageURL, let paper = selectedPaper, let lay = layout else { return }
         if !dryRun {
             guard let found = Spooler.resolveQueue(queue) else {
-                logLine("No print queue found for the \(Printer.current.name). Add the printer in System Settings > Printers & Scanners using the Epson driver, or pick another printer on the Printer tab.")
+                logLine(L("No print queue found for the \(Printer.current.name). Add the printer in System Settings > Printers & Scanners using the Epson driver, or pick another printer on the Printer tab."))
                 return
             }
             if found != queue {
-                logLine("Print queue \"\(queue)\" was not found, using \"\(found)\" instead.")
+                logLine(L("Print queue \"\(queue)\" was not found, using \"\(found)\" instead."))
                 queue = found
             }
         }
@@ -1012,7 +1012,7 @@ final class AppState: ObservableObject {
         let modeSnapshot = mode.rawValue
         isBusy = true
         if !dryRun { sendState = .sending; queueWindowRequest += 1 }
-        logLine(dryRun ? "Rendering PDF…" : "Preparing print…")
+        logLine(dryRun ? L("Rendering PDF…") : L("Preparing print…"))
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if !dryRun {
                 switch Spooler.preflight(queue: q) {
@@ -1027,7 +1027,7 @@ final class AppState: ObservableObject {
                             self?.isBusy = false
                             self?.sendState = .idle
                             self?.allowQueueUntil = Date().addingTimeInterval(20)
-                            self?.logLine("\(n) job\(n == 1 ? " is" : "s are") already in the print queue, so nothing new was sent. Press Print again within 20 seconds to send this one anyway, or use Cancel all jobs.")
+                            self?.logLine(n == 1 ? L("1 job is already in the print queue, so nothing new was sent. Press Print again within 20 seconds to send this one anyway, or use Cancel all jobs.") : L("\(n) jobs are already in the print queue, so nothing new was sent. Press Print again within 20 seconds to send this one anyway, or use Cancel all jobs."))
                         }
                         return
                     }
@@ -1053,7 +1053,7 @@ final class AppState: ObservableObject {
                 DispatchQueue.main.async {
                     self?.isBusy = false
                     self?.sendState = .idle
-                    self?.logLine("Error: \(error.localizedDescription)")
+                    self?.logLine(L("Error: \(error.localizedDescription)"))
                 }
             }
         }
@@ -1062,14 +1062,14 @@ final class AppState: ObservableObject {
     private func startPDFPrint(dryRun: Bool) {
         guard !isBusy, let url = imageURL, let paper = selectedPaper else { return }
         let pages = selectedPages
-        guard !pages.isEmpty else { logLine("No pages selected."); return }
+        guard !pages.isEmpty else { logLine(L("No pages selected.")); return }
         if !dryRun {
             guard let found = Spooler.resolveQueue(queue) else {
-                logLine("No print queue found for the \(Printer.current.name). Add the printer in System Settings > Printers & Scanners using the Epson driver, or pick another printer on the Printer tab.")
+                logLine(L("No print queue found for the \(Printer.current.name). Add the printer in System Settings > Printers & Scanners using the Epson driver, or pick another printer on the Printer tab."))
                 return
             }
             if found != queue {
-                logLine("Print queue \"\(queue)\" was not found, using \"\(found)\" instead.")
+                logLine(L("Print queue \"\(queue)\" was not found, using \"\(found)\" instead."))
                 queue = found
             }
         }
@@ -1088,7 +1088,7 @@ final class AppState: ObservableObject {
         pdfStop.set(false)
         isBusy = true
         if !dryRun { sendState = .sending; queueWindowRequest += 1 }
-        logLine(dryRun ? "Rendering PDF preview…" : "Preparing PDF print (\(pages.count) page\(pages.count == 1 ? "" : "s"))…")
+        logLine(dryRun ? L("Rendering PDF preview…") : (pages.count == 1 ? L("Preparing PDF print (1 page)…") : L("Preparing PDF print (\(pages.count) pages)…")))
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if !dryRun {
                 switch Spooler.preflight(queue: q) {
@@ -1102,7 +1102,7 @@ final class AppState: ObservableObject {
                             self?.isBusy = false
                             self?.sendState = .idle
                             self?.allowQueueUntil = Date().addingTimeInterval(20)
-                            self?.logLine("\(n) job\(n == 1 ? " is" : "s are") already in the print queue, so nothing new was sent. Press Print again within 20 seconds to send anyway, or use Cancel all jobs.")
+                            self?.logLine(n == 1 ? L("1 job is already in the print queue, so nothing new was sent. Press Print again within 20 seconds to send this one anyway, or use Cancel all jobs.") : L("\(n) jobs are already in the print queue, so nothing new was sent. Press Print again within 20 seconds to send this one anyway, or use Cancel all jobs."))
                         }
                         return
                     }
@@ -1134,7 +1134,7 @@ final class AppState: ObservableObject {
                     self?.isBusy = false
                     self?.sendState = .idle
                     self?.pdfProgress = nil
-                    self?.logLine("Error: \(error.localizedDescription)")
+                    self?.logLine(L("Error: \(error.localizedDescription)"))
                 }
             }
         }
@@ -1142,7 +1142,7 @@ final class AppState: ObservableObject {
 
     func stopPDFPrint() {
         pdfStop.set(true)
-        logLine("Stopping after the current page…")
+        logLine(L("Stopping after the current page…"))
     }
 
     /// Shows "Sent to printer" on the Print button for a moment, then goes back to normal.
@@ -1165,7 +1165,7 @@ final class AppState: ObservableObject {
             if status.contains("now printing") && Date() >= allowedUntil {
                 DispatchQueue.main.async {
                     self?.allowCancelUntil = Date().addingTimeInterval(20)
-                    self?.logLine("A job is being sent to the printer right now. Cancelling it from the Mac can knock the printer offline. It is safer to stop it with the printer's own cancel button. Press Cancel all jobs again within 20 seconds to cancel from the Mac anyway.")
+                    self?.logLine(L("A job is being sent to the printer right now. Cancelling it from the Mac can knock the printer offline. It is safer to stop it with the printer's own cancel button. Press Cancel all jobs again within 20 seconds to cancel from the Mac anyway."))
                 }
                 return
             }
@@ -1183,13 +1183,13 @@ final class AppState: ObservableObject {
                 let doomed = stats.records.filter { !$0.jobID.isEmpty && queued.contains($0.jobID) }
                 for r in doomed { stats.deleteRecord(r.id) }
                 if queued.isEmpty {
-                    self.logLine("Print queue was already empty.")
+                    self.logLine(L("Print queue was already empty."))
                 } else {
                     let n = queued.count
-                    self.logLine("Cancelled \(n) print job\(n == 1 ? "" : "s") and removed \(doomed.count) from history.")
+                    self.logLine(n == 1 ? L("Cancelled 1 print job and removed \(doomed.count) from history.") : L("Cancelled \(n) print jobs and removed \(doomed.count) from history."))
                 }
                 if wentOffline {
-                    self.logLine("The printer now shows as offline. Switch it off and on again, wait a minute, then print.")
+                    self.logLine(L("The printer now shows as offline. Switch it off and on again, wait a minute, then print."))
                 }
             }
         }
@@ -1204,7 +1204,7 @@ final class AppState: ObservableObject {
             DispatchQueue.main.async {
                 let stats = PrintStats.shared
                 for r in stats.records.filter({ $0.jobID == job.id }) { stats.deleteRecord(r.id) }
-                self?.logLine("Cancelled \(title) and removed it from history.")
+                self?.logLine(L("Cancelled \(title) and removed it from history."))
                 PrinterMonitor.shared.refresh(queue: q)
             }
         }
@@ -1224,7 +1224,7 @@ final class AppState: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             JobControl.resume(queue: q)
             DispatchQueue.main.async {
-                self?.logLine("Asked macOS to resume the print queue \(q).")
+                self?.logLine(L("Asked macOS to resume the print queue \(q)."))
                 PrinterMonitor.shared.refresh(queue: q)
             }
         }

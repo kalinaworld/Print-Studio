@@ -11,10 +11,10 @@ struct QueueView: View {
     @ViewState private var confirmAll = false
 
     private var subtitle: String {
-        var parts = [mon.jobs.count == 1 ? "1 job" : "\(mon.jobs.count) jobs"]
+        var parts = [mon.jobs.count == 1 ? L("1 job") : L("\(mon.jobs.count) jobs")]
         switch mon.phase {
-        case .offline: parts.append(mon.queuePaused ? "queue paused" : "printer offline")
-        case .printing: parts.append("printing")
+        case .offline: parts.append(mon.queuePaused ? L("queue paused") : L("printer offline"))
+        case .printing: parts.append(L("printing"))
         default: break
         }
         return parts.joined(separator: " · ")
@@ -57,7 +57,7 @@ struct QueueView: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         if s.sendState == .sending {
-                            PreparingRow(title: s.imageURL?.displayName ?? "Print", thumb: s.preview)
+                            PreparingRow(title: s.imageURL?.displayName ?? L("Print"), thumb: s.preview)
                         }
                         ForEach(mon.jobs) { j in
                             QueueRow(job: j, record: stats.records.first { $0.jobID == j.id })
@@ -119,19 +119,19 @@ private struct QueueRow: View {
     private var stalled: Bool { job.isHeld || mon.phase == .offline }
 
     private var stateText: String {
-        if job.isHeld { return "Held" }
+        if job.isHeld { return L("Held") }
         if job.isProcessing {
-            if let f = job.fraction { return "Printing \(Int((f * 100).rounded()))%" }
-            return job.state.contains("stopped") ? "Stopped" : "Printing"
+            if let f = job.fraction { return L("Printing \(Int((f * 100).rounded()))%") }
+            return job.state.contains("stopped") ? L("Stopped") : L("Printing")
         }
-        return "Waiting"
+        return L("Waiting")
     }
 
     private var statusLine: String {
         var parts = [stateText]
         if let r = record {
             parts.append(r.paper)
-            if r.copies > 1 { parts.append("\(r.copies) copies") }
+            if r.copies > 1 { parts.append(L("\(r.copies) copies")) }
         }
         if let c = job.created {
             let t = max(0, Int(now.timeIntervalSince(c)))

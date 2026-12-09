@@ -13,7 +13,7 @@ enum SoftProof {
                        simulatePaper: Bool,
                        maxSide: Int) throws -> NSImage {
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            throw PipelineError.failed("Could not read the preview image.")
+            throw PipelineError.failed(L("Could not read the preview image."))
         }
 
         let longSide = max(cg.width, cg.height)
@@ -29,7 +29,7 @@ enum SoftProof {
             iccData = cf as Data
         } else {
             guard let srgb = CGColorSpace(name: CGColorSpace.sRGB), let cf = srgb.copyICCData() else {
-                throw PipelineError.failed("Could not create a fallback sRGB profile.")
+                throw PipelineError.failed(L("Could not create a fallback sRGB profile."))
             }
             workingCS = srgb
             iccData = cf as Data
@@ -48,7 +48,7 @@ enum SoftProof {
             ctxOpt = makeContext(bits: 8)
         }
         guard let ctx = ctxOpt, let srcPtr = ctx.data else {
-            throw PipelineError.failed("Could not allocate the soft proof buffer.")
+            throw PipelineError.failed(L("Could not allocate the soft proof buffer."))
         }
         ctx.interpolationQuality = .high
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
@@ -82,7 +82,7 @@ enum SoftProof {
                                      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                      provider: provider, decode: nil,
                                      shouldInterpolate: true, intent: .defaultIntent) else {
-            throw PipelineError.failed("Could not build the soft proof image.")
+            throw PipelineError.failed(L("Could not build the soft proof image."))
         }
         return NSImage(cgImage: outImage, size: .zero)
     }

@@ -1,6 +1,6 @@
 # Kalina Print Studio
 
-A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900 and the Epson Stylus Photo R3000.
+A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900, SureColor P800 and Stylus Photo R3000 and R2000.
 Only the controls you use: paper (profile + media type paired), sheet size, orientation,
 fit in margins / full bleed / custom size, rendering intent, black point compensation, copies.
 
@@ -12,10 +12,13 @@ The app does the color conversion itself (Little CMS), the same way Photoshop Ma
 This is a fork of Noah Kalina's [Print Studio](https://github.com/kalinaworld/Print-Studio), which is built
 for the Epson SC-P900 only. The fork adds:
 
-- **More printers.** The Epson Stylus Photo R3000 is supported alongside the SC-P900. The app asks which printer
+- **More printers.** The Epson SureColor P800 and Stylus Photo R3000 and R2000 are supported alongside the SC-P900. The app asks which printer
   to use the first time it opens, and you can switch on the Printer tab or in Settings. Each printer keeps its
   own papers, print history and ink records. See "What is different on the R3000" below. Everything that differs
-  between printers sits in one file (Sources/P900Print/PrinterModels.swift), so another Epson can be added there.
+  between printers sits in one file (Sources/P900Print/PrinterModels.swift), so another Epson can be added there
+  (see "Adding a printer" below).
+- **Languages.** The app is translated into Spanish (Mexico), French and Simplified Chinese. It follows the
+  Mac's language, or you can pick one in Settings. See "Languages" below.
 - **Custom themes.** Four themes are built in (Control Room, Safelight, LED and Videodrome), and you can make your
   own in Settings. See "Settings and themes" below.
 - **A print queue window.** It opens when you press Print and stays out of the way (it is not modal). Each job
@@ -28,6 +31,14 @@ for the Epson SC-P900 only. The fork adds:
   has them. Printer status is read correctly when the Mac is not set to English.
 
 The SC-P900 settings are the original app's, unchanged, but this fork has only been run against an R3000.
+The R2000 and P800 settings come from Epson's own drivers and have not been tried on a real R2000 or P800
+yet, so check the first print (use Preview PDF and a small sheet).
+
+On the P800 the app prints sheets only (no roll paper or front poster board). Fine art media types (Velvet,
+UltraSmooth, Watercolor, Hot Press, Cold Press, Legacy Etching and Fibre, and the matte Exhibition canvases)
+go through the front fine art feed, which takes 8 × 10 and larger. The canvas media types Canvas Satin,
+Canvas Matte, Exhibition Canvas Gloss and Exhibition Canvas Satin cannot print borderless. Max Quality is
+2880 dpi and High Quality is 1440 dpi.
 
 ## Install on a new Mac
 
@@ -38,7 +49,7 @@ There is no ready-made download. You build the app once on your own Mac, which t
 - macOS 13 (Ventura) or newer.
 - Apple's Command Line Tools. Run `xcode-select --install` in Terminal and follow the prompt. The full Xcode
   works too but is not needed.
-- An Epson SC-P900 or Stylus Photo R3000 added with Epson's own driver (see below). No other printers are supported.
+- An Epson SC-P900, SureColor P800, Stylus Photo R3000 or Stylus Photo R2000 added with Epson's own driver (see below). No other printers are supported.
 - ICC profiles for the papers you print on (see below). The paper list is built from the profiles it finds.
 - Photoshop is optional.
 
@@ -102,7 +113,7 @@ is printed.
 
 ## Settings and themes
 
-Settings (Cmd-,) has the theme the app opens with and the printer. Four themes are built in: Control Room
+Settings (Cmd-,) has the theme the app opens with, the printer and the language. Four themes are built in: Control Room
 (neutral dark, red accent), Safelight (darkroom red), LED (green) and Videodrome (amber). Auto uses Control Room
 by day and Safelight from 6 pm to 6 am. New theme copies the current one so you can rename it and change its six
 colors (accent, window, preview area, controls, tiles, lines). Text is always light, so keep the backgrounds dark. The palette button in the toolbar switches themes
@@ -195,7 +206,36 @@ To put out a new version:
 2. On GitHub, open Releases > Draft a new release, create the tag `v0.2` on main, and write a few lines on
    what changed. People who fork or download the app can then tell which version they have.
 
+## Languages
+
+The app comes in English, Spanish (Mexico), French and Simplified Chinese. It uses the language your Mac is
+set to. To pick a different one, open Settings (Cmd-,), choose it under Language and press Reopen now.
+
+Paper names, Epson's media type names and sheet sizes stay in English, since that is how they appear on the
+box and in the driver.
+
+The translations are plain text files, one per language, in Localization/<language>.lproj/Localizable.strings.
+Each line is "English text" = "translation";. To fix a wording, edit the line and run ./build.sh. To add a
+language, copy one of the folders, rename it (for example de.lproj), translate the right-hand sides, and add
+the language to CFBundleLocalizations in Info.plist and to the list in Sources/P900Print/Localization.swift.
+After adding text to the app, run
+
+    python3 check_translations.py
+
+It lists any text a language is missing.
+
+## Adding a printer
+
+Every printer is one entry in Sources/P900Print/PrinterModels.swift: its media types and the driver codes for
+them, sheet sizes, margins, inks and which driver options it takes. The codes come from the printer's own
+Epson driver, so that driver has to be installed first (the full Epson driver, not AirPrint). Once it is, the
+codes are in /Library/Printers/PPDs/Contents/Resources/ under the printer's name. The R2000 entry is the
+shortest one to copy from. Add the new entry to the list named all and the printer shows up in the chooser.
+
 ## Files
+
+- Localization: the translations, one folder per language
+- check_translations.py: lists text that a translation is missing
 
 - Sources/P900Print: the app (SwiftUI). PrinterModels.swift holds everything that differs between printers
 - Sources/CLcms2: Little CMS (MIT license) plus a small shim

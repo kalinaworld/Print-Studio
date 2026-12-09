@@ -152,11 +152,11 @@ struct StatusPill: View {
 
     private var label: String {
         switch mon.phase {
-        case .unknown: return "Printer status unknown"
-        case .idle: return "Printer idle"
-        case .waiting: return mon.jobs.count == 1 ? "1 job waiting" : "\(mon.jobs.count) jobs waiting"
-        case .printing: return "Printing"
-        case .offline: return "Printer offline"
+        case .unknown: return L("Printer status unknown")
+        case .idle: return L("Printer idle")
+        case .waiting: return mon.jobs.count == 1 ? L("1 job waiting") : L("\(mon.jobs.count) jobs waiting")
+        case .printing: return L("Printing")
+        case .offline: return L("Printer offline")
         }
     }
 

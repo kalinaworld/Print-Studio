@@ -84,7 +84,7 @@ enum Support {
 
     static func showAbout() {
         let text = NSMutableAttributedString(
-            string: "Print Studio is free. If you enjoy it, consider collecting a print from ",
+            string: L("Print Studio is free. If you enjoy it, consider collecting a print from "),
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
         text.append(NSAttributedString(string: "shop.noahkalina.com",
                                        attributes: [.font: NSFont.systemFont(ofSize: 11), .link: shopURL]))

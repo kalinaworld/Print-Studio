@@ -15,9 +15,9 @@ enum PageFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .all: return "All"
-        case .odd: return "Odd only"
-        case .even: return "Even only"
+        case .all: return L("All")
+        case .odd: return L("Odd only")
+        case .even: return L("Even only")
         }
     }
 }
@@ -60,7 +60,7 @@ enum PageSelection {
         case .even: out = out.filter { $0 % 2 == 0 }
         }
         if reverse { out.reverse() }
-        return (out, out.isEmpty ? "No pages match that range." : nil)
+        return (out, out.isEmpty ? L("No pages match that range.") : nil)
     }
 }
 
@@ -171,7 +171,7 @@ final class MultiPagePDF {
         url = dir.appendingPathComponent("\(safe)-\(UUID().uuidString.prefix(8)).pdf")
         var box = CGRect(x: 0, y: 0, width: 612, height: 792)
         guard let c = CGContext(url as CFURL, mediaBox: &box, nil) else {
-            throw PipelineError.failed("Could not create the PDF.")
+            throw PipelineError.failed(L("Could not create the PDF."))
         }
         ctx = c
     }
@@ -222,7 +222,7 @@ struct PDFPrintJob {
 
     func run(dryRun: Bool, progress: (String) -> Void, shouldStop: () -> Bool) throws -> Outcome {
         guard let doc = PDFPages.open(url) else {
-            throw PipelineError.failed("Could not open \(url.lastPathComponent) as a PDF. If it is password protected, save an unlocked copy first.")
+            throw PipelineError.failed(L("Could not open \(url.lastPathComponent) as a PDF. If it is password protected, save an unlocked copy first."))
         }
         let name = url.displayName
         var lines: [String] = []
@@ -248,7 +248,7 @@ struct PDFPrintJob {
                 for p in chunk {
                     if shouldStop() { stopped = true; break }
                     guard let page = doc.page(at: p) else {
-                        lines.append("Page \(p) could not be read and was skipped.")
+                        lines.append(L("Page \(p) could not be read and was skipped."))
                         continue
                     }
                     let size = PDFPages.pageSize(page)
@@ -259,7 +259,7 @@ struct PDFPrintJob {
                     bleed = lay.bleed
                     let tw = max(16, Int((Double(lay.rect.width) / 72 * Printer.targetPPI).rounded()))
                     let th = max(16, Int((Double(lay.rect.height) / 72 * Printer.targetPPI).rounded()))
-                    progress("Page \(p): converting (\(done + 1) of \(total))…")
+                    progress(L("Page \(p): converting (\(done + 1) of \(total))…"))
                     let converted = try autoreleasepool {
                         try ColorPipeline.convertPDFPage(page, targetW: tw, targetH: th,
                                                          paperProfile: paper.url, intent: intent,
@@ -278,22 +278,22 @@ struct PDFPrintJob {
                     if stopped { break outer }
                     continue
                 }
-                let label = inBatch.count == 1 ? "page \(inBatch[0])" : "pages \(inBatch.first!)–\(inBatch.last!)"
+                let label = inBatch.count == 1 ? L("page \(inBatch[0])") : L("pages \(inBatch.first!)–\(inBatch.last!)")
 
                 if dryRun {
                     DispatchQueue.main.async { NSWorkspace.shared.open(pdf) }
-                    lines.append("Preview of \(label) opened in Preview (nothing was sent to the printer). Preview shows the first \(Self.previewPages) pages of the range.")
+                    lines.append(L("Preview of \(label) opened in Preview (nothing was sent to the printer). Preview shows the first \(Self.previewPages) pages of the range."))
                     break outer
                 }
 
                 // Keep at most one job waiting behind the one printing, so the spool never balloons.
                 if !waitForRoom(progress: progress, shouldStop: shouldStop) {
                     try? FileManager.default.removeItem(at: pdf)
-                    lines.append("Stopped before \(label) was sent.")
+                    lines.append(L("Stopped before \(label) was sent."))
                     stopped = true
                     break outer
                 }
-                progress("Sending \(label) to the printer…")
+                progress(L("Sending \(label) to the printer…"))
                 let r = try Spooler.submit(pdf: pdf, queue: queue, sheet: sheet, bleed: bleed,
                                            mediaCode: paper.mediaCode, copies: 1,
                                            highSpeed: highSpeed, extras: extras,
@@ -304,18 +304,18 @@ struct PDFPrintJob {
                     ids.append(String(r[range.upperBound...].prefix { !$0.isWhitespace }))
                 }
                 sent += inBatch.count
-                let copyNote = passes > 1 ? " (copy \(pass) of \(passes))" : ""
-                lines.append("Sent \(label)\(copyNote).")
+                let copyNote = passes > 1 ? L(" (copy \(pass) of \(passes))") : ""
+                lines.append(L("Sent \(label)\(copyNote)."))
                 if stopped { break outer }
             }
         }
 
         if !dryRun {
-            var summary = "Sent \(sent) of \(total) page\(total == 1 ? "" : "s") from \(name) to \(queue)"
-            summary += ", converted to \(paper.name), \(intent.label)\(blackPoint ? ", black point compensation" : "")."
+            var summary = total == 1 ? L("Sent \(sent) of 1 page from \(name) to \(queue)") : L("Sent \(sent) of \(total) pages from \(name) to \(queue)")
+            summary += L(", converted to \(paper.name), \(intent.label)") + (blackPoint ? L(", black point compensation") : "") + "."
             lines.insert(summary, at: 0)
             if stopped {
-                lines.append("Stopped. Pages already sent will still print; use Cancel all jobs to stop those too.")
+                lines.append(L("Stopped. Pages already sent will still print; use Cancel all jobs to stop those too."))
             }
         }
         return Outcome(text: lines.joined(separator: "\n"), pagesSent: sent, firstLayout: firstLayout, jobIDs: ids)
@@ -328,7 +328,7 @@ struct PDFPrintJob {
             let n = (InkReader.shell("/usr/bin/lpstat", ["-o", queue]) ?? "")
                 .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
             if n <= 1 { return true }
-            progress("Next pages are ready; waiting for the printer (\(n) jobs in the queue)…")
+            progress(L("Next pages are ready; waiting for the printer (\(n) jobs in the queue)…"))
             Thread.sleep(forTimeInterval: 5)
         }
     }

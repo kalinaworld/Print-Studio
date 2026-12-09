@@ -25,6 +25,8 @@ fi
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
 BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Translations: one folder per language, each with a Localizable.strings.
+cp -R Localization/*.lproj "$APP/Contents/Resources/"
 codesign --force --deep --sign - "$APP"
 
 echo ""

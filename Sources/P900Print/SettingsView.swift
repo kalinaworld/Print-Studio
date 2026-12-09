@@ -31,7 +31,7 @@ struct PrinterChooser: View {
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(PrinterModel.all) { m in
-                    row(title: m.name, detail: "No print queue yet. Preview PDF works, printing does not.",
+                    row(title: m.name, detail: L("No print queue yet. Preview PDF works, printing does not."),
                         selected: false) { choose(m, nil) }
                 }
             } else {
@@ -43,7 +43,7 @@ struct PrinterChooser: View {
             }
 
             if !loading && !unsupported.isEmpty {
-                Text("Not supported: " + unsupported.map { $0.id }.joined(separator: ", "))
+                Text(L("Not supported: ") + unsupported.map { $0.id }.joined(separator: ", "))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -105,6 +105,7 @@ struct PrinterChooser: View {
 struct SettingsView: View {
     @EnvironmentObject var s: AppState
     @ViewState private var showChooser = false
+    @ViewState private var language = AppLanguage.chosen
 
     /// The theme the editor shows: the selected one, or what Auto resolves to right now.
     private var shown: Theme { s.activeTheme }
@@ -112,10 +113,10 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            group("Theme") {
+            group(L("Theme")) {
                 HStack {
                     Picker("", selection: $s.themeID) {
-                        ForEach(s.themes) { t in Text(t.name).tag(t.id) }
+                        ForEach(s.themes) { t in Text(t.displayName).tag(t.id) }
                         Divider()
                         Text(Theme.autoName).tag(Theme.autoID)
                     }
@@ -166,7 +167,28 @@ struct SettingsView: View {
                 }
             }
 
-            group("Printer") {
+            group(L("Language")) {
+                HStack {
+                    Picker("", selection: Binding(get: { language },
+                                                  set: { language = $0; AppLanguage.chosen = $0 })) {
+                        Text("Same as this Mac").tag("")
+                        Divider()
+                        ForEach(AppLanguage.all, id: \.code) { l in Text(verbatim: l.name).tag(l.code) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 240)
+                    Spacer()
+                }
+                if language != AppLanguage.launched {
+                    HStack {
+                        Text("The new language shows after the app is reopened.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Reopen now") { AppLanguage.relaunch() }
+                    }
+                }
+            }
+            group(L("Printer")) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(Printer.current.name)

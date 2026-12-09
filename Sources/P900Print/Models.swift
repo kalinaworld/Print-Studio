@@ -11,6 +11,8 @@ struct MediaType: Identifiable, Hashable {
     var matteBlack: Bool = false
     /// The driver refuses this media on the rear sheet feeder; it has to go through the front fine art path.
     var frontOnly: Bool = false
+    /// The driver refuses borderless printing on this media (canvas on the P800).
+    var noBorderless: Bool = false
     /// EPIJ_Qual for the app's Max Quality and High Quality. Most media take SuperPhoto 5760 (52) and
     /// Photo 1440 (36); a few only take one resolution.
     var qualMax: String = "52"
@@ -35,13 +37,13 @@ enum Printer {
     }
 
     static func mediaName(_ code: String) -> String {
-        media(code)?.name ?? "Media \(code)"
+        media(code)?.name ?? L("Media \(code)")
     }
 
     /// What the driver will do with this media type, for the line under the paper menu.
     static func mediaSummary(_ code: String) -> String {
-        guard let m = media(code) else { return "Media \(code)" }
-        return m.name + (m.matteBlack ? " · Matte Black" : " · Photo Black") + (m.frontOnly ? " · front fine art feed" : "")
+        guard let m = media(code) else { return L("Media \(code)") }
+        return m.name + (m.matteBlack ? L(" · Matte Black") : L(" · Photo Black")) + (m.frontOnly ? " · " + LF(current.fineArtFeed) : "")
     }
 
     /// Pixels per inch the image is resampled to before color conversion.
@@ -75,10 +77,10 @@ enum LayoutMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .fit: return "Fit"
-        case .bleed: return "Full bleed"
-        case .custom: return "Custom"
-        case .half: return "Half sheet"
+        case .fit: return L("Fit")
+        case .bleed: return L("Full bleed")
+        case .custom: return L("Custom")
+        case .half: return L("Half sheet")
         }
     }
 }
@@ -88,9 +90,9 @@ enum PaperOrientation: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .auto: return "Auto"
-        case .portrait: return "Portrait"
-        case .landscape: return "Landscape"
+        case .auto: return L("Auto")
+        case .portrait: return L("Portrait")
+        case .landscape: return L("Landscape")
         }
     }
 }
@@ -100,10 +102,10 @@ enum Intent: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .relative: return "Relative Colorimetric"
-        case .perceptual: return "Perceptual"
-        case .saturation: return "Saturation"
-        case .absolute: return "Absolute Colorimetric"
+        case .relative: return L("Relative Colorimetric")
+        case .perceptual: return L("Perceptual")
+        case .saturation: return L("Saturation")
+        case .absolute: return L("Absolute Colorimetric")
         }
     }
     /// Little CMS intent codes.
@@ -122,9 +124,9 @@ enum HAlign: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .left: return "Left"
-        case .center: return "Center"
-        case .right: return "Right"
+        case .left: return L("Left")
+        case .center: return L("Center")
+        case .right: return L("Right")
         }
     }
     var factor: Double {
@@ -141,9 +143,9 @@ enum VAlign: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .top: return "Top"
-        case .middle: return "Middle"
-        case .bottom: return "Bottom"
+        case .top: return L("Top")
+        case .middle: return L("Middle")
+        case .bottom: return L("Bottom")
         }
     }
     /// Page coordinates have the origin at the bottom, so top is 1.
@@ -161,10 +163,10 @@ enum HalfPosition: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .top: return "Top"
-        case .bottom: return "Bottom"
-        case .left: return "Left"
-        case .right: return "Right"
+        case .top: return L("Top")
+        case .bottom: return L("Bottom")
+        case .left: return L("Left")
+        case .right: return L("Right")
         }
     }
 }
@@ -389,10 +391,17 @@ enum PaperCatalog {
         }
         // Epson's own R3000 profiles: "SPR3000 Premium Luster" (installed with the driver) and
         // "Epson_SPR3000_Hot_Press_Bright_v1" (the Signature Worthy / Legacy downloads).
-        for prefix in ["Epson_SPR3000_", "EPSON_SPR3000_", "SPR3000 Epson ", "SPR3000 "] where base.hasPrefix(prefix) {
+        for prefix in ["SC-P800 Series ", "SC-P800_Series "] where base.hasPrefix(prefix) {
+            var rest = String(base.dropFirst(prefix.count)).replacingOccurrences(of: "_", with: " ")
+            for tail in [" v2", " v1"] where rest.hasSuffix(tail) { rest = String(rest.dropLast(3)) }
+            return "Epson " + rest
+        }
+        for model in ["SPR3000", "SPR2000"] {
+          for prefix in ["Epson_\(model)_", "EPSON_\(model)_", "\(model) Epson ", "\(model) "] where base.hasPrefix(prefix) {
             var rest = String(base.dropFirst(prefix.count)).replacingOccurrences(of: "_", with: " ")
             if rest.hasSuffix(" v1") { rest = String(rest.dropLast(3)) }
             return "Epson " + rest
+          }
         }
         return base.replacingOccurrences(of: "_", with: " ")
     }
@@ -423,7 +432,62 @@ enum PaperCatalog {
     /// by paper type. Worth checking, because on the R3000 the media type also decides the black ink
     /// and whether the sheet has to go through the front fine art feed.
     static func guessMedia(for file: String) -> String {
-        Printer.current.id == "p900" ? guessMediaP900(for: file) : guessMediaR3000(for: file)
+        if Printer.current.id == "p900" { return guessMediaP900(for: file) }
+        if Printer.current.id == "p800" { return guessMediaP800(for: file) }
+        // The R2000 and R3000 share one code table, but the R2000 has no canvas media types.
+        let code = guessMediaR3000(for: file)
+        if Printer.media(code) != nil { return code }
+        return Printer.media("14") != nil && ["1906"].contains(code) ? "14" : (Printer.mediaTypes.first?.code ?? code)
+    }
+
+    /// The SC-P800 pairing. Epson's own P800 profiles ("SC-P800 Series Hot Press Bright MK v2") are matched
+    /// by name; other makers go through makerMedia, then a guess by paper type.
+    static func guessMediaP800(for file: String) -> String {
+        let n = file.lowercased().filter { $0.isLetter || $0.isNumber }
+        func has(_ k: String) -> Bool { n.contains(k) }
+        if has("hotpressbright") { return "1911" }
+        if has("hotpressnatural") { return "1912" }
+        if has("coldpressbright") { return "1902" }
+        if has("coldpressnatural") { return "1903" }
+        if has("watercolortextured") { return "1910" }
+        if has("exhibitionfiber") { return "1900" }
+        if has("legacybaryta") { return "1918" }
+        if has("legacyplatine") { return "1919" }
+        if has("legacyetching") { return "1916" }
+        if has("legacyfibre") { return "1917" }
+        if has("metallicphotoglossy") { return "1901" }
+        if has("metallicphotoluster") { return "1913" }
+        if has("canvasnaturalgloss") { return "1907" }
+        if has("canvasnaturalmatte") { return "1908" }
+        if has("canvasnaturalsatin") { return "1909" }
+        if has("exhibitioncanvasgloss") { return "1904" }
+        if has("exhibitioncanvasmatte") { return "1905" }
+        if has("exhibitioncanvassatin") { return "1906" }
+        if has("canvasmatte") { return "155" }
+        if has("canvassatin") { return "153" }
+        if has("proofing") { return "106" }
+        if has("velvet") { return "53" }
+        if has("ultrasmooth") { return "88" }
+        if has("watercolor") { return "17" }
+        if has("ultrapremiumpresentation") || has("archivalmatte") || has("enhancedmatte") { return "14" }
+        if has("presentationpapermatte") || has("photoqualityinkjet") { return "2" }
+        if has("luster") || has("lustre") { return "27" }
+        if has("semigloss") { return "15" }
+        if has("premiumphotopaperglossy") || has("premiumglossy") { return "13" }
+        if has("photopaperglossy") { return "97" }
+
+        // makerMedia answers with R3000 codes here; only canvas matte differs on the P800.
+        if let m = makerMedia(for: file) { return m == "1906" ? "155" : m }
+
+        if has("baryta") { return "1918" }
+        if has("platine") || (has("fibre") && has("pk")) { return "1919" }
+        if has("metallic") { return has("gloss") ? "1901" : "1913" }
+        if has("pearl") || has("satin") || has("silk") { return "15" }
+        if has("gloss") { return "13" }
+        if has("canvas") { return "155" }
+        if has("etching") || has("rag") || has("fibre") || has("cotton") { return "53" }
+        if has("matteblk") || has("mk") || has("matte") { return "14" }
+        return "27"
     }
 
     /// The SC-P900 pairing, unchanged from the original app.
@@ -498,7 +562,7 @@ enum PaperCatalog {
     static func makerMedia(for file: String) -> String? {
         // Glossy, Semigloss, Luster, Velvet, Presentation Matte and Watercolor have the same code on both
         // printers. The R3000 has no Baryta media type, so baryta papers use Luster there.
-        let r3000 = Printer.current.id == "r3000"
+        let r3000 = Printer.current.id != "p900"   // the R2000 and R3000 share one code table
         let glossy = "13", semigloss = "15", luster = "27", velvet = "53", baryta = r3000 ? "27" : "157"
         let presMatte = "14", watercolor = "17", canvasMatte = r3000 ? "1906" : "155"
         let base = (file as NSString).deletingPathExtension
@@ -570,7 +634,8 @@ enum PaperCatalog {
         if Printer.current.id == "p900" {
             return n.contains("canvas") || n.contains("washi") || n.contains("proofing") || n.contains("_standard")
         }
-        if !n.contains("3000") { return true }
+        let hint = Printer.current.profileHint
+        if !hint.isEmpty && !n.contains(hint) { return true }
         return n.contains("canvas") || n.contains("standard") || n.contains("plain")
     }
 

@@ -4,7 +4,7 @@ import CoreGraphics
 
 enum PrintQuality: String, CaseIterable {
     case high, max
-    var label: String { self == .max ? "Max Quality" : "High Quality" }
+    var label: String { self == .max ? L("Max Quality") : L("High Quality") }
     /// EPIJ_Qual for this quality on the given media. Most media take SuperPhoto 5760 (52) and Photo 1440 (36);
     /// Watercolor and Presentation Paper Matte only take one resolution, so both settings send the same code.
     func qual(forMedia code: String) -> String {
@@ -14,10 +14,18 @@ enum PrintQuality: String, CaseIterable {
     /// What this quality means on the given media, for the line under the quality buttons.
     func note(forMedia code: String) -> String {
         switch qual(forMedia: code) {
-        case "52": return "5760 dpi · best for final prints"
-        case "36": return self == .max ? "1440 dpi · the only resolution this media type takes"
-                                       : "1440 dpi · fast, still photo quality"
-        default: return "1440 dpi SuperFine · the only resolution this media type takes"
+        case "48": return self == .max ? L("Photo RPM · best for final prints")
+                                       : L("Photo RPM · the only quality this media type takes")
+        case "49": return self == .max ? L("Best Photo · the only quality this media type takes")
+                                       : L("Best Photo · faster, still photo quality")
+        case "38": return L("2880 dpi · best for final prints")
+        case "35" where Printer.current.id == "p800":
+            return L("1440 dpi · fast, still photo quality")
+        case "33": return L("720 dpi · the only resolution this media type takes")
+        case "52": return L("5760 dpi · best for final prints")
+        case "36": return self == .max ? L("1440 dpi · the only resolution this media type takes")
+                                       : L("1440 dpi · fast, still photo quality")
+        default: return L("1440 dpi SuperFine · the only resolution this media type takes")
         }
     }
 }
@@ -54,9 +62,9 @@ struct PrintJob {
         let tw = max(16, min(Int(pixels.width), wantW))
         let th = max(16, Int((Double(tw) / aspect).rounded()))
         if tw < wantW {
-            lines.append("Source is smaller than \(Int(Printer.targetPPI)) ppi at this size, left at native resolution.")
+            lines.append(L("Source is smaller than \(Int(Printer.targetPPI)) ppi at this size, left at native resolution."))
         } else {
-            lines.append("Resampled to \(tw) x \(th) px (\(Int(Printer.targetPPI)) ppi).")
+            lines.append(L("Resampled to \(tw) x \(th) px (\(Int(Printer.targetPPI)) ppi)."))
         }
 
         let converted = try ColorPipeline.convert(url: imageURL,
@@ -68,17 +76,17 @@ struct PrintJob {
                                                   tone: tone)
         lines.append(contentsOf: converted.notes)
         var toneNotes: [String] = []
-        if tone.brightness != 0 { toneNotes.append(String(format: "brightness %+d", Int(tone.brightness.rounded()))) }
-        if tone.contrast != 0 { toneNotes.append(String(format: "contrast %+d", Int(tone.contrast.rounded()))) }
-        if tone.saturation != 0 { toneNotes.append(String(format: "saturation %+d", Int(tone.saturation.rounded()))) }
+        if tone.brightness != 0 { toneNotes.append(String(format: LF("brightness %+d"), Int(tone.brightness.rounded()))) }
+        if tone.contrast != 0 { toneNotes.append(String(format: LF("contrast %+d"), Int(tone.contrast.rounded()))) }
+        if tone.saturation != 0 { toneNotes.append(String(format: LF("saturation %+d"), Int(tone.saturation.rounded()))) }
         if !toneNotes.isEmpty { lines.append("Adjusted: " + toneNotes.joined(separator: ", ") + ".") }
-        lines.append("Converted to \(paper.name), \(intent.label)\(blackPoint ? ", black point compensation" : "").")
+        lines.append(L("Converted to \(paper.name), \(intent.label)") + (blackPoint ? L(", black point compensation") : "") + ".")
 
         let pdf = try PDFWriter.write(image: converted.image, layout: layout, title: imageURL.displayName)
 
         if dryRun {
             DispatchQueue.main.async { NSWorkspace.shared.open(pdf) }
-            lines.append("PDF opened in Preview (nothing was sent to the printer).")
+            lines.append(L("PDF opened in Preview (nothing was sent to the printer)."))
             return lines.joined(separator: "\n")
         }
 
@@ -103,7 +111,7 @@ enum PDFWriter {
 
         var box = CGRect(x: 0, y: 0, width: layout.canvasW, height: layout.canvasH)
         guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else {
-            throw PipelineError.failed("Could not create the PDF.")
+            throw PipelineError.failed(L("Could not create the PDF."))
         }
         ctx.beginPDFPage(nil)
         PDFWriter.drawPage(ctx: ctx, image: image, layout: layout)
@@ -148,7 +156,7 @@ enum Spooler {
     static func preflight(queue: String) -> Preflight {
         let status = (InkReader.shell("/usr/bin/lpstat", ["-p", queue]) ?? "").lowercased()
         if status.contains("offline") || status.contains("disabled") || status.contains("paused") {
-            return .offline("The printer looks offline or paused, so nothing was sent. Check that it is on and connected to the network (or USB), then try again.")
+            return .offline(L("The printer looks offline or paused, so nothing was sent. Check that it is on and connected to the network (or USB), then try again."))
         }
         let jobs = (InkReader.shell("/usr/bin/lpstat", ["-o", queue]) ?? "")
             .split(separator: "\n").filter { !$0.isEmpty }.count
@@ -176,6 +184,8 @@ enum Spooler {
         switch Printer.current.id {
         case "p900": return optionsP900(sheet: sheet, bleed: bleed, mediaCode: mediaCode,
                                         highSpeed: highSpeed, quality: quality, extras: extras)
+        case "p800": return try optionsP800(sheet: sheet, bleed: bleed, mediaCode: mediaCode,
+                                            highSpeed: highSpeed, quality: quality)
         default: return try optionsR3000(sheet: sheet, bleed: bleed, mediaCode: mediaCode,
                                          highSpeed: highSpeed, quality: quality)
         }
@@ -204,38 +214,87 @@ enum Spooler {
         return options
     }
 
-    /// Stylus Photo R3000.
+    /// SureColor P800. The feed path is its own option here (EPIJ_FdSo): fine art media is refused on the
+    /// sheet feeder and goes through the front fine art feed, with the same page sizes. The black ink
+    /// is named outright (EPIJ_SelBKInk), and canvas cannot print borderless.
+    private static func optionsP800(sheet: SheetSize, bleed: Bool, mediaCode: String,
+                                    highSpeed: Bool, quality: PrintQuality) throws -> [(String, String)] {
+        let media = Printer.media(mediaCode)
+        let what = media?.name ?? L("This paper")
+        let front = media?.frontOnly ?? false
+        if front && !sheet.frontFeed {
+            let feed = LF(Printer.current.fineArtFeed)
+            throw PipelineError.failed(L("\(what) has to go through the \(feed), and the P800 only takes 8 × 10 and larger sheets there. Pick a larger sheet, or pair this paper with another media type (Edit… next to the paper menu)."))
+        }
+        if bleed && (media?.noBorderless ?? false) {
+            throw PipelineError.failed(L("\(what) cannot print borderless on the P800. Choose Fit or Custom instead of Full bleed, or pair this paper with another media type (Edit… next to the paper menu)."))
+        }
+        return [
+            ("PageSize", bleed ? sheet.ppdName + ".4SideNMgnRet" : sheet.ppdName),
+            ("EPIJ_Size", sheet.epijSize),
+            ("EPIJ_PSrc", bleed ? "40" : "2"),   // 40 = Borderless, Retain Size; 2 = Sheet
+            ("EPIJ_FdSo", front ? "15" : "0"),   // 15 = Front Fine Art; 0 = Sheet Feeder
+            ("EPIJ_Medi", mediaCode),
+            ("EPIJ_SelBKInk", (media?.matteBlack ?? false) ? "2" : "1"),   // 2 = Matte Black, 1 = Photo Black
+            ("EPIJ_Ink_", "1"),                  // EPSON PrecisionDot (color)
+            ("EPIJ_Mode", "3"),                  // Advanced
+            ("EPIJ_CMat", "3"),                  // Off (No Color Management)
+            ("EPIJ_Qual", quality.qual(forMedia: mediaCode)), // SuperPhoto 2880 dpi = 38, SuperFine 1440 dpi = 35
+            ("EPIJ_Bi_D", highSpeed ? "1" : "0"), // High Speed (bidirectional)
+            ("EPIJ_FDet", "1"),                  // Finest Detail on
+            ("print-scaling", "none"),
+        ]
+    }
+
+    /// Stylus Photo R3000 and R2000 (one driver family; the model says which extra options exist).
     private static func optionsR3000(sheet: SheetSize, bleed: Bool, mediaCode: String,
                                      highSpeed: Bool, quality: PrintQuality) throws -> [(String, String)] {
         let media = Printer.media(mediaCode)
         // Fine art media is refused on the rear sheet feeder, so the media type picks the feed path.
         let front = media?.frontOnly ?? false
         if front && !sheet.frontFeed {
-            throw PipelineError.failed("\(media?.name ?? "This paper") has to go through the front fine art feed, and the R3000 only takes 8.5 × 11 and larger sheets there. Pick a larger sheet, or pair this paper with another media type (Edit… next to the paper menu).")
+            let what = media?.name ?? L("This paper")
+            let feed = LF(Printer.current.fineArtFeed)
+            let printer = Printer.current.shortName
+            throw PipelineError.failed(L("\(what) has to go through the \(feed), and the \(printer) only takes 8.5 × 11 and larger sheets there. Pick a larger sheet, or pair this paper with another media type (Edit… next to the paper menu)."))
         }
         let pageSize: String
         let source: String
         if front {
             pageSize = sheet.ppdName + (bleed ? ".SheetNMgnRet" : ".SheetMax")
-            source = bleed ? "41" : "31"   // 41 = Front - FineArt, Borderless (Retain Size); 31 = Front - FineArt
+            // 31 and 41 are the fine art feed and its Borderless (Retain Size) version: "Front - FineArt"
+            // on the R3000, "Manual - Rear" on the R2000.
+            source = bleed ? "41" : "31"
         } else {
             pageSize = bleed ? sheet.ppdName + ".4SideNMgnRet" : sheet.ppdName
             source = bleed ? "40" : "2"    // 40 = Sheet Feeder, Borderless (Retain Size); 2 = Sheet Feeder
         }
-        return [
+        let model = Printer.current
+        let matte = media?.matteBlack ?? false
+        var options: [(String, String)] = [
             ("PageSize", pageSize),
             ("EPIJ_Size", sheet.epijSize),
             ("EPIJ_PSrc", source),
-            ("EPIJ_MdGropID", mediaCode),        // the print dialog sends the media type under both keys
-            ("EPIJ_Medi", mediaCode),
-            ("EPIJ_MeInSeNm", (media?.matteBlack ?? false) ? "2" : "1"),   // black ink: 2 = Matte Black, 1 = Photo Black
-            ("EPIJ_Ink_", "1"),                  // AccuPhoto HD2 (color)
+        ]
+        if model.swapsBlackInk {
+            options.append(("EPIJ_MdGropID", mediaCode))   // the print dialog sends the media type under both keys
+        }
+        options.append(("EPIJ_Medi", mediaCode))
+        if model.swapsBlackInk {
+            options.append(("EPIJ_MeInSeNm", matte ? "2" : "1"))   // black ink: 2 = Matte Black, 1 = Photo Black
+        }
+        options += [
+            ("EPIJ_Ink_", "1"),                  // Color
             ("EPIJ_Mode", "3"),                  // Advanced
             ("EPIJ_CMat", "3"),                  // Off (No Color Management)
-            ("EPIJ_Qual", quality.qual(forMedia: mediaCode)),   // SuperPhoto 5760 dpi = 52, Photo 1440 dpi = 36
+            ("EPIJ_Qual", quality.qual(forMedia: mediaCode)),
             ("EPIJ_Bi_D", highSpeed ? "1" : "0"), // High Speed (bidirectional)
-            ("print-scaling", "none"),
         ]
+        if model.hasGlossOptimizer {
+            options.append(("EPIJ_CInk", matte ? "0" : "3"))   // Gloss Optimizer: 3 = On for photo papers, 0 = Off
+        }
+        options.append(("print-scaling", "none"))
+        return options
     }
 
     /// Sends the PDF to CUPS with the printer's driver options baked in.
@@ -267,8 +326,8 @@ enum Spooler {
 
         let cmd = "lp " + args.map { $0.contains(" ") ? "\"\($0)\"" : $0 }.joined(separator: " ")
         if p.terminationStatus != 0 {
-            throw PipelineError.failed("lp failed: \(text)\n\(cmd)")
+            throw PipelineError.failed(L("lp failed: \(text)\n\(cmd)"))
         }
-        return "Sent to \(queue): \(text)\n\(cmd)"
+        return L("Sent to \(queue): \(text)\n\(cmd)")
     }
 }
