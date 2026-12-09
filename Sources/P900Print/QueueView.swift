@@ -10,8 +10,11 @@ struct QueueView: View {
     @ObservedObject var stats = PrintStats.shared
     @ViewState private var confirmAll = false
 
+    /// Every job on its way to this printer: the chosen queue first, then the Mac's other queues for it.
+    private var allJobs: [QueuedJob] { mon.jobs + mon.otherJobs }
+
     private var subtitle: String {
-        var parts = [mon.jobs.count == 1 ? L("1 job") : L("\(mon.jobs.count) jobs")]
+        var parts = [allJobs.count == 1 ? L("1 job") : L("\(allJobs.count) jobs")]
         switch mon.phase {
         case .offline: parts.append(mon.queuePaused ? L("queue paused") : L("printer offline"))
         case .printing: parts.append(L("printing"))
@@ -32,12 +35,12 @@ struct QueueView: View {
                     Button("Resume queue") { s.resumeQueue() }
                         .help("The print queue is paused. macOS does this after some printer errors.")
                 }
-                if mon.jobs.count > 1 {
+                if allJobs.count > 1 {
                     Button("Cancel all", role: .destructive) { confirmAll = true }
-                        .confirmationDialog("Cancel all \(mon.jobs.count) jobs?", isPresented: $confirmAll,
+                        .confirmationDialog("Cancel all \(allJobs.count) jobs?", isPresented: $confirmAll,
                                             titleVisibility: .visible) {
                             Button("Cancel all jobs", role: .destructive) {
-                                for j in mon.jobs { s.cancelJob(j) }
+                                for j in allJobs { s.cancelJob(j) }
                             }
                         } message: {
                             Text("They are also removed from the print history.")
@@ -47,7 +50,7 @@ struct QueueView: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             Divider()
 
-            if mon.jobs.isEmpty && s.sendState != .sending {
+            if allJobs.isEmpty && s.sendState != .sending {
                 VStack(spacing: 6) {
                     Image(systemName: "tray").font(.title2).foregroundStyle(.secondary)
                     Text("No jobs in the queue.").foregroundStyle(.secondary)
@@ -59,8 +62,9 @@ struct QueueView: View {
                         if s.sendState == .sending {
                             PreparingRow(title: s.imageURL?.displayName ?? L("Print"), thumb: s.preview)
                         }
-                        ForEach(mon.jobs) { j in
-                            QueueRow(job: j, record: stats.records.first { $0.jobID == j.id })
+                        ForEach(allJobs) { j in
+                            QueueRow(job: j, record: stats.records.first { $0.jobID == j.id },
+                                     otherQueue: j.queue != s.queue)
                         }
                     }
                     .padding(14)
@@ -105,6 +109,8 @@ private struct QueueRow: View {
     @ObservedObject var mon = PrinterMonitor.shared
     let job: QueuedJob
     let record: PrintRecord?
+    /// The job sits in another of this Mac's queues for the same printer, so its queue is named.
+    var otherQueue = false
     @ViewState private var thumb: NSImage?
     @ViewState private var confirmCancel = false
     @ViewState private var now = Date()
@@ -137,6 +143,7 @@ private struct QueueRow: View {
             let t = max(0, Int(now.timeIntervalSince(c)))
             parts.append(String(format: "%d:%02d", t / 60, t % 60))
         }
+        if otherQueue { parts.append(job.queue) }
         if !job.message.isEmpty { parts.append(job.message) }
         return parts.joined(separator: " · ")
     }

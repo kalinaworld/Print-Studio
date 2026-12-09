@@ -401,6 +401,12 @@ struct ControlsPane: View {
     private let numberFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
 
     var body: some View {
+      VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 14) { printSection }
+            .padding(.horizontal, 22)
+            .padding(.top, 20)
+            .padding(.bottom, 16)
+        Divider().opacity(0.6)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 imageInfo
@@ -617,63 +623,6 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section(L("Print")) {
-                    if !s.isPDF {
-                        Stepper("Copies: \(s.copies)", value: $s.copies, in: 1...20)
-                            .padding(.bottom, 4)
-                    }
-                    Button { s.startPrint(dryRun: false) } label: {
-                        HStack(spacing: 8) {
-                            if s.sendState == .sending {
-                                ProgressView().controlSize(.small)
-                            } else if s.sendState == .sent {
-                                Image(systemName: "checkmark")
-                            }
-                            Text(printButtonTitle)
-                        }
-                        .font(.title3.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(!s.canPrint)
-                    if let progress = s.pdfProgress {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(progress)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        Button(role: .destructive) { s.stopPDFPrint() } label: {
-                            Text("Stop").frame(maxWidth: .infinity)
-                        }
-                        .controlSize(.large)
-                    }
-                    HStack(spacing: 10) {
-                        Button { s.startPrint(dryRun: true) } label: {
-                            Text(s.isPDF ? "Preview pages" : "Preview PDF").frame(maxWidth: .infinity)
-                        }
-                        .disabled(!s.canPrint)
-                        Button(role: .destructive) { s.cancelAllJobs() } label: {
-                            Text("Cancel all jobs").frame(maxWidth: .infinity)
-                        }
-                        .help("Clears every job from the print queue")
-                    }
-                    .controlSize(.large)
-                    Picker("", selection: $s.printQuality) {
-                        ForEach(PrintQuality.allCases, id: \.self) { q in
-                            Text(q.label).tag(q)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    Text("\(s.printQuality.note(forMedia: s.selectedPaper?.mediaCode ?? "")) · driver color management off.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
                 DisclosureGroup("Extras (this paper)") {
                     VStack(alignment: .leading, spacing: 8) {
                         if Printer.current.hasFinishExtras {
@@ -729,6 +678,7 @@ struct ControlsPane: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 20)
         }
+      }
         .background(s.palette.panel)
         .sheet(isPresented: $showPapers) {
             PapersSheet().environmentObject(s)
@@ -736,6 +686,66 @@ struct ControlsPane: View {
     }
 
     // MARK: pieces
+
+    /// Pinned above the scrolling settings so Print is always in reach, however short the window is.
+    private var printSection: some View {
+        section(L("Print")) {
+            if !s.isPDF {
+                Stepper("Copies: \(s.copies)", value: $s.copies, in: 1...20)
+                    .padding(.bottom, 4)
+            }
+            Button { s.startPrint(dryRun: false) } label: {
+                HStack(spacing: 8) {
+                    if s.sendState == .sending {
+                        ProgressView().controlSize(.small)
+                    } else if s.sendState == .sent {
+                        Image(systemName: "checkmark")
+                    }
+                    Text(printButtonTitle)
+                }
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!s.canPrint)
+            if let progress = s.pdfProgress {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(progress)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Button(role: .destructive) { s.stopPDFPrint() } label: {
+                    Text("Stop").frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+            }
+            HStack(spacing: 10) {
+                Button { s.startPrint(dryRun: true) } label: {
+                    Text(s.isPDF ? "Preview pages" : "Preview PDF").frame(maxWidth: .infinity)
+                }
+                .disabled(!s.canPrint)
+                Button(role: .destructive) { s.cancelAllJobs() } label: {
+                    Text("Cancel all jobs").frame(maxWidth: .infinity)
+                }
+                .help("Clears every job from the print queue")
+            }
+            .controlSize(.large)
+            Picker("", selection: $s.printQuality) {
+                ForEach(PrintQuality.allCases, id: \.self) { q in
+                    Text(q.label).tag(q)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Text("\(s.printQuality.note(forMedia: s.selectedPaper?.mediaCode ?? "")) · driver color management off.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
 
     private var imageInfo: some View {
         VStack(alignment: .leading, spacing: 2) {

@@ -16,6 +16,11 @@ struct QueuedJob: Identifiable {
 
     /// The number at the end of the id, which is what cancel and hold take.
     var number: String { String(id.split(separator: "-").last ?? "") }
+    /// The print queue the job sits in: the id without the number.
+    var queue: String {
+        guard let dash = id.lastIndex(of: "-") else { return id }
+        return String(id[..<dash])
+    }
     var isHeld: Bool { state.contains("held") }
     var isProcessing: Bool { state.hasPrefix("processing") }
     /// A fraction when the driver reports how far the job is, nil when it does not.
@@ -75,6 +80,11 @@ final class PrinterMonitor: ObservableObject {
 
     @Published var phase: PrinterPhase = .unknown
     @Published var jobs: [QueuedJob] = []
+    /// Jobs waiting in this Mac's other queues for the same printer model. A Mac often has more than
+    /// one queue for one printer (USB and network, or the same printer added twice), and a job sent
+    /// to another of them is still on its way to this printer. Shown in the queue window only.
+    @Published var otherJobs: [QueuedJob] = []
+    private var siblings: (queue: String, printer: String, names: [String], read: Date)?
     @Published var detail = ""
     /// True when the queue itself is paused (as opposed to the printer being switched off or unplugged).
     @Published var queuePaused = false
@@ -92,19 +102,35 @@ final class PrinterMonitor: ObservableObject {
         busy = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let pOut = InkReader.shell("/usr/bin/lpstat", ["-p", queue, "-l"]) ?? ""
-            let oOut = InkReader.shell("/usr/bin/lpstat", ["-o", queue]) ?? ""
+            let oOut = InkReader.shell("/usr/bin/lpstat", ["-o"]) ?? ""
             let low = pOut.lowercased()
 
+            // The other queues for this printer model. Finding them reads each queue's driver file,
+            // so the list is kept for half a minute.
+            let printer = Printer.current.id
+            var others: [String]
+            if let s = self?.siblings, s.queue == queue, s.printer == printer, Date().timeIntervalSince(s.read) < 30 {
+                others = s.names
+            } else {
+                others = PrinterSetup.queues().filter { $0.model?.id == printer && $0.id != queue }.map { $0.id }
+                let found = others
+                DispatchQueue.main.async { self?.siblings = (queue, printer, found, Date()) }
+            }
+
             var jobs: [QueuedJob] = []
+            var otherJobs: [QueuedJob] = []
             for raw in oOut.split(separator: "\n") {
                 let parts = raw.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-                guard parts.count >= 3, parts[0].hasPrefix(queue) else { continue }
+                guard parts.count >= 3 else { continue }
                 let dateText = parts.dropFirst(3).joined(separator: " ")
-                jobs.append(QueuedJob(id: parts[0], user: parts[1], bytes: Int(parts[2]) ?? 0,
-                                      created: Self.dateFormat.date(from: dateText)))
+                let job = QueuedJob(id: parts[0], user: parts[1], bytes: Int(parts[2]) ?? 0,
+                                    created: Self.dateFormat.date(from: dateText))
+                if job.queue == queue { jobs.append(job) }
+                else if others.contains(job.queue) { otherJobs.append(job) }
             }
 
             jobs = jobs.map { JobControl.details($0) }
+            otherJobs = otherJobs.map { JobControl.details($0) }
 
             var phase: PrinterPhase
             var detail = ""
@@ -126,6 +152,7 @@ final class PrinterMonitor: ObservableObject {
             DispatchQueue.main.async {
                 self?.phase = phase
                 self?.jobs = jobs
+                self?.otherJobs = otherJobs
                 self?.detail = detail
                 self?.queuePaused = low.contains("paused") || low.contains("disabled")
                 self?.busy = false
