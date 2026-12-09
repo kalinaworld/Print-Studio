@@ -1002,7 +1002,9 @@ final class AppState: ObservableObject {
         }
         let job = PrintJob(imageURL: url, pixels: pixelSize, layout: lay, sheet: selectedSheet,
                            paper: paper, intent: intent, blackPoint: blackPoint,
-                           tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,
+                           // A preview is always tagged with the paper profile, so Preview shows its colors correctly.
+                           // Untagged, Preview would read the printer's numbers as screen colors.
+                           tagWithPaperProfile: dryRun || tagWithPaperProfile, queue: queue, copies: copies,
                            highSpeed: flag(\.highSpeed, default: true), extras: finishExtras,
                            quality: printQuality, tone: tone)
         let settingsSnapshot = currentSettings()
@@ -1078,7 +1080,9 @@ final class AppState: ObservableObject {
                                        half: halfPosition, cropMarks: cropMarks, halfSize: halfSize)
         let job = PDFPrintJob(url: url, pages: pages, settings: settings, sheet: selectedSheet,
                               paper: paper, intent: intent, blackPoint: blackPoint,
-                              tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,
+                              // A preview is always tagged with the paper profile, so Preview shows its colors correctly.
+                           // Untagged, Preview would read the printer's numbers as screen colors.
+                           tagWithPaperProfile: dryRun || tagWithPaperProfile, queue: queue, copies: copies,
                               highSpeed: flag(\.highSpeed, default: true), extras: finishExtras,
                               quality: printQuality, tone: tone)
         let settingsSnapshot = currentSettings()
