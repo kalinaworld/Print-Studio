@@ -14,7 +14,7 @@ enum TestChart {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("P900Print", isDirectory: true)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        let url = base.appendingPathComponent("R3000 Test Chart.tif")
+        let url = base.appendingPathComponent("Print Studio Test Chart.tif")
 
         guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0,
@@ -45,7 +45,7 @@ enum TestChart {
         let usable = CGFloat(W) - 2 * left
         var top = CGFloat(H) - 130   // y of the top edge of the next block
 
-        label("R3000 TEST CHART  8.5 x 11 in  300 ppi  sRGB", x: left, y: top - 20)
+        label("PRINT STUDIO TEST CHART  8.5 x 11 in  300 ppi  sRGB", x: left, y: top - 20)
         top -= 90
 
         // 1. Color patches

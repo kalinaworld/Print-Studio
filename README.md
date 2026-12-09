@@ -1,14 +1,33 @@
 # Kalina Print Studio
 
-A small Mac app that replaces Photoshop's print dialog for the Epson Stylus Photo R3000.
+A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900 and the Epson Stylus Photo R3000.
 Only the controls you use: paper (profile + media type paired), sheet size, orientation,
 fit in margins / full bleed / custom size, rendering intent, black point compensation, copies.
 
-This is a port of Noah Kalina's [Print Studio](https://github.com/kalinaworld/Print-Studio), which is built
-for the Epson SC-P900. See "What is different on the R3000" below.
-
 Fixed on purpose: SuperPhoto 5760 dpi (or Photo 1440), High Speed, driver color management Off.
 The app does the color conversion itself (Little CMS), the same way Photoshop Manages Colors does.
+
+## What this fork adds
+
+This is a fork of Noah Kalina's [Print Studio](https://github.com/kalinaworld/Print-Studio), which is built
+for the Epson SC-P900 only. The fork adds:
+
+- **More printers.** The Epson Stylus Photo R3000 is supported alongside the SC-P900. The app asks which printer
+  to use the first time it opens, and you can switch on the Printer tab or in Settings. Each printer keeps its
+  own papers, print history and ink records. See "What is different on the R3000" below. Everything that differs
+  between printers sits in one file (Sources/P900Print/PrinterModels.swift), so another Epson can be added there.
+- **Custom themes.** Four themes are built in (Control Room, Safelight, LED and Videodrome), and you can make your
+  own in Settings. See "Settings and themes" below.
+- **A print queue window.** It opens when you press Print and stays out of the way (it is not modal). Each job
+  has a bar that sweeps while the job is busy and fills up when the driver reports progress, plus buttons to
+  hold, release or cancel it. Open it any time with Cmd-J.
+- **A Log tab** next to Print and Printer.
+- **Fixes.** Each printer keeps its own paper pairings and hidden papers. Images with transparency print on
+  white instead of black. Ink levels keep updating while a job sits in the queue (R3000). "Cancel all jobs" no
+  longer lets a print that is still being prepared go out twice. Temporary print files are removed once macOS
+  has them. Printer status is read correctly when the Mac is not set to English.
+
+The SC-P900 settings are the original app's, unchanged, but this fork has only been run against an R3000.
 
 ## Install on a new Mac
 
@@ -19,33 +38,34 @@ There is no ready-made download. You build the app once on your own Mac, which t
 - macOS 13 (Ventura) or newer.
 - Apple's Command Line Tools. Run `xcode-select --install` in Terminal and follow the prompt. The full Xcode
   works too but is not needed.
-- An Epson Stylus Photo R3000 added with Epson's own driver (see below). The app is built for this printer only.
+- An Epson SC-P900 or Stylus Photo R3000 added with Epson's own driver (see below). No other printers are supported.
 - ICC profiles for the papers you print on (see below). The paper list is built from the profiles it finds.
 - Photoshop is optional.
 
 ### 1. Install the Epson driver and add the printer
 
-1. Download and install the Stylus Photo R3000 printer driver for macOS from Epson's support site.
-2. In System Settings > Printers & Scanners, add the printer. Under Use, pick "EPSON SP R3000 Series", not AirPrint.
-   The app sends Epson's own print settings, and a generic driver does not understand them.
-3. The app prints to the queue named EPSON_Epson_Stylus_Photo_R3000. If yours has another name, it uses the first
-   queue with "R3000" in its name. If you have more than one R3000 queue (USB and network, say), type the one you
-   want under Advanced > Print queue in the app.
+1. Download and install your printer's driver for macOS from Epson's support site.
+2. In System Settings > Printers & Scanners, add the printer. Under Use, pick Epson's driver ("EPSON SC-P900
+   Series" or "EPSON SP R3000 Series"), not AirPrint. The app sends Epson's own print settings, and the AirPrint
+   driver does not understand them.
+3. The first time the app opens it lists the printers on this Mac and asks which one to use. If the same printer
+   is set up twice (USB and network, say), each shows up on its own line. Change it later with Change printer…
+   on the Printer tab or in Settings. Each printer keeps its own papers, print history and ink records.
 
 ### 2. Install paper profiles
 
 The app looks for printer profiles in these folders:
 
-- /Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/SPR3000_A.profiles/Contents/Resources (Epson's own papers,
-  installed with the driver)
+- Epson's own papers, installed with the driver, in /Library/Printers/EPSON/InkjetPrinter2/ICCProfiles
+  (EP2010HK2.profiles for the SC-P900, SPR3000_A.profiles for the R3000)
 - /Library/ColorSync/Profiles
 - ~/Library/ColorSync/Profiles
 
-For third-party paper (Canson, Hahnemühle, Moab, Red River and so on), download the R3000 profile from the paper
+For third-party paper (Canson, Hahnemühle, Moab, Red River and so on), download the profile for your printer from the paper
 maker's website and copy the .icc or .icm file into ~/Library/ColorSync/Profiles. Restart the app to see new papers.
 Each paper is paired with an Epson media type automatically. Check the pairing with the Edit… button next to the
-paper menu, where you can also hide papers you never use. Profiles without "3000" in the file name start hidden,
-because the ColorSync folders also hold profiles for other printers.
+paper menu, where you can also hide papers you never use. With the R3000 chosen, profiles without "3000" in the
+file name start hidden, because the ColorSync folders also hold profiles for other printers.
 
 ## What is different on the R3000
 
@@ -79,6 +99,36 @@ Because you built it on your own Mac, macOS does not show the "unidentified deve
 
 Open a photo with Cmd-O and press "Preview PDF". It shows exactly what would be sent to the printer, and nothing
 is printed.
+
+## Settings and themes
+
+Settings (Cmd-,) has the theme the app opens with and the printer. Four themes are built in: Control Room
+(neutral dark, red accent), Safelight (darkroom red), LED (green) and Videodrome (amber). Auto uses Control Room
+by day and Safelight from 6 pm to 6 am. New theme copies the current one so you can rename it and change its six
+colors (accent, window, preview area, controls, tiles, lines). Text is always light, so keep the backgrounds dark. The palette button in the toolbar switches themes
+quickly.
+
+The Log tab, next to Print and Printer, lists everything the app has done this session (also Cmd-L).
+
+## Print queue
+
+Pressing Print opens the Print Queue window. It is a separate window, not a dialog, so you can leave it open and
+keep working. Open it yourself with Cmd-J, View > Show Print Queue, or the list icon in the status pill at the top
+right of the main window.
+
+- While the app is still converting colors and handing the job to macOS, the print shows as "Preparing".
+- Each job has a thumbnail, its title, a bar and a status line: state, paper, time in the queue and whatever the
+  driver last said (for example "The printer is offline.").
+- The bar sweeps while a job is printing. If the driver reports how far along the job is, it fills up and shows a
+  percentage instead. It sits still and gray when the job is held or the printer is offline.
+- Hold (pause) keeps a waiting job in the queue; release lets it print. A job that has already started can only
+  be cancelled, because stopping it half way wastes the sheet.
+- Cancel asks first and removes the job from the print history. Cancelling a job that is already going to the
+  printer can leave a half-printed sheet or knock the printer offline, so the printer's own cancel button is safer.
+- "Cancel all" appears when more than one job is waiting, and "Resume queue" when macOS has paused the queue
+  (it does that after some printer errors).
+
+The window shows the queue of the printer chosen in the app, not every printer on the Mac.
 
 ## Layout options
 
@@ -147,7 +197,7 @@ To put out a new version:
 
 ## Files
 
-- Sources/P900Print: the app (SwiftUI)
+- Sources/P900Print: the app (SwiftUI). PrinterModels.swift holds everything that differs between printers
 - Sources/CLcms2: Little CMS (MIT license) plus a small shim
 - EPSON_Stylus_Photo_R3000.ppd: reference dump from the installed Epson driver
 

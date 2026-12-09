@@ -22,6 +22,13 @@ enum PrintQuality: String, CaseIterable {
     }
 }
 
+/// Per-paper finish options that only some drivers have (the P900's).
+struct FinishExtras {
+    var overcoat = false       // Black Enhance Overcoat
+    var glossSmooth = false    // Gloss Smoothing
+    var bottomEdge = false     // Bottom Edge Print Quality Priority
+}
+
 struct PrintJob {
     let imageURL: URL
     let pixels: CGSize
@@ -34,6 +41,7 @@ struct PrintJob {
     let queue: String
     let copies: Int
     let highSpeed: Bool
+    let extras: FinishExtras
     let quality: PrintQuality
     let tone: Tone
 
@@ -76,8 +84,10 @@ struct PrintJob {
 
         let result = try Spooler.submit(pdf: pdf, queue: queue, sheet: sheet, bleed: layout.bleed,
                                         mediaCode: paper.mediaCode, copies: copies,
-                                        highSpeed: highSpeed,
+                                        highSpeed: highSpeed, extras: extras,
                                         quality: quality, title: imageURL.displayName)
+        // CUPS has its own copy of the file now.
+        try? FileManager.default.removeItem(at: pdf)
         lines.append(result)
         return lines.joined(separator: "\n")
     }
@@ -146,7 +156,7 @@ enum Spooler {
     }
 
     /// Finds the CUPS queue to print to. If the saved name no longer exists (for example after the
-    /// printer was re-added over the network), falls back to the first queue with "R3000" in its name.
+    /// printer was re-added over the network), falls back to the first queue whose name looks like the chosen printer.
     static func resolveQueue(_ preferred: String) -> String? {
         let out = InkReader.shell("/usr/bin/lpstat", ["-p"]) ?? ""
         var names: [String] = []
@@ -159,9 +169,44 @@ enum Spooler {
     }
 
     /// The driver options for a job: (PPD keyword, value) pairs in the order they are sent.
-    /// Throws when the paper and sheet cannot go together on the R3000.
+    /// Throws when the paper and sheet cannot go together on this printer.
     static func options(sheet: SheetSize, bleed: Bool, mediaCode: String,
-                        highSpeed: Bool, quality: PrintQuality) throws -> [(String, String)] {
+                        highSpeed: Bool, quality: PrintQuality,
+                        extras: FinishExtras = FinishExtras()) throws -> [(String, String)] {
+        switch Printer.current.id {
+        case "p900": return optionsP900(sheet: sheet, bleed: bleed, mediaCode: mediaCode,
+                                        highSpeed: highSpeed, quality: quality, extras: extras)
+        default: return try optionsR3000(sheet: sheet, bleed: bleed, mediaCode: mediaCode,
+                                         highSpeed: highSpeed, quality: quality)
+        }
+    }
+
+    /// SC-P900, unchanged from the original app (always the rear sheet feeder).
+    private static func optionsP900(sheet: SheetSize, bleed: Bool, mediaCode: String, highSpeed: Bool,
+                                    quality: PrintQuality, extras: FinishExtras) -> [(String, String)] {
+        var options: [(String, String)] = [
+            ("PageSize", bleed ? sheet.ppdName + ".4SideNMgnRet" : sheet.ppdName),
+            ("EPIJ_Size", sheet.epijSize),
+            ("EPIJ_PSrc", bleed ? "40" : "2"),   // 40 = Sheet, Borderless Retain Size; 2 = Sheet
+            ("EPIJ_Medi", mediaCode),
+            ("EPIJ_Ink_", "1"),                  // EPSON PrecisionDot
+            ("EPIJ_Mode", "3"),                  // Advanced
+            ("EPIJ_CMat", "3"),                  // Off (No Color Management)
+            ("EPIJ_PrntMode", quality == .max ? "4" : "3"),   // Max Quality = 4, High Quality = 3
+            ("EPIJ_Qual", quality.qual(forMedia: mediaCode)), // SuperPhoto 5760 dpi = 52, Photo 1440 dpi = 36
+            ("EPIJ_Bi_D", highSpeed ? "1" : "0"), // High Speed (bidirectional)
+            ("EPIJ_FDet", "1"),                  // Finest Detail on
+            ("print-scaling", "none"),
+        ]
+        if extras.overcoat { options.append(("EPIJ_OvCt", "1")) }       // Black Enhance Overcoat
+        if extras.glossSmooth { options.append(("EPIJ_AnGl", "1")) }    // Gloss Smoothing
+        if extras.bottomEdge { options.append(("EPIJ_BEQP", "1")) }     // Bottom Edge Print Quality Priority
+        return options
+    }
+
+    /// Stylus Photo R3000.
+    private static func optionsR3000(sheet: SheetSize, bleed: Bool, mediaCode: String,
+                                     highSpeed: Bool, quality: PrintQuality) throws -> [(String, String)] {
         let media = Printer.media(mediaCode)
         // Fine art media is refused on the rear sheet feeder, so the media type picks the feed path.
         let front = media?.frontOnly ?? false
@@ -193,12 +238,13 @@ enum Spooler {
         ]
     }
 
-    /// Sends the PDF to CUPS with the R3000 driver options baked in.
+    /// Sends the PDF to CUPS with the printer's driver options baked in.
     static func submit(pdf: URL, queue: String, sheet: SheetSize, bleed: Bool,
                        mediaCode: String, copies: Int, highSpeed: Bool,
+                       extras: FinishExtras = FinishExtras(),
                        quality: PrintQuality = .max, title: String) throws -> String {
         let options = try Spooler.options(sheet: sheet, bleed: bleed, mediaCode: mediaCode,
-                                          highSpeed: highSpeed, quality: quality)
+                                          highSpeed: highSpeed, quality: quality, extras: extras)
 
         var args = ["-d", queue, "-n", String(max(1, copies)), "-t", title]
         for (k, v) in options {
@@ -210,6 +256,7 @@ enum Spooler {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/lp")
         p.arguments = args
+        p.environment = InkReader.plainEnvironment
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe

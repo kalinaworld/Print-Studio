@@ -209,6 +209,7 @@ struct PDFPrintJob {
     let queue: String
     let copies: Int
     let highSpeed: Bool
+    let extras: FinishExtras
     let quality: PrintQuality
     let tone: Tone
 
@@ -295,7 +296,7 @@ struct PDFPrintJob {
                 progress("Sending \(label) to the printer…")
                 let r = try Spooler.submit(pdf: pdf, queue: queue, sheet: sheet, bleed: bleed,
                                            mediaCode: paper.mediaCode, copies: 1,
-                                           highSpeed: highSpeed,
+                                           highSpeed: highSpeed, extras: extras,
                                            quality: quality, title: "\(name) \(label)")
                 // CUPS has its own copy of the file now.
                 try? FileManager.default.removeItem(at: pdf)

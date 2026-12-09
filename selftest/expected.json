@@ -123,6 +123,10 @@
     "device" : "test-device.pdf",
     "tagged" : "test-tagged.pdf"
   },
+  "printer" : "Epson Stylus Photo R3000",
   "profile" : "SPR3000 Premium Luster.icc",
+  "queueHints" : [
+    "r3000"
+  ],
   "rows" : 3
 }

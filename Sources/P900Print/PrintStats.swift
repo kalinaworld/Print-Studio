@@ -5,28 +5,18 @@ import ImageIO
 
 // MARK: - Ink constants
 
+/// The inks of the chosen printer. The two blacks come first: the usage figures rely on
+/// channel 0 being Matte Black and channel 1 Photo Black.
 enum Ink {
-    /// The R3000's nine UltraChrome K3 Vivid Magenta cartridges. The two blacks stay first:
-    /// the usage figures rely on channel 0 being Matte Black and channel 1 Photo Black.
-    static let names = ["Matte Black", "Photo Black", "Light Black", "Light Light Black", "Cyan",
-                        "Vivid Magenta", "Light Cyan", "Vivid Light Magenta", "Yellow"]
-    static let rgb: [(Double, Double, Double)] = [
-        (0.20, 0.20, 0.20), (0.0, 0.0, 0.0), (0.60, 0.60, 0.60), (0.75, 0.75, 0.75),
-        (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-        (1.0, 0.95, 0.0),
-    ]
-    /// Brighter versions of the swatches for drawing on the dark UI (the two blacks vanish otherwise).
-    static let display: [(Double, Double, Double)] = [
-        (0.42, 0.44, 0.47), (0.13, 0.13, 0.14), (0.60, 0.60, 0.60), (0.78, 0.78, 0.78),
-        (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-        (1.0, 0.95, 0.0),
-    ]
+    static var names: [String] { Printer.current.inks.map { $0.name } }
+    static var rgb: [(Double, Double, Double)] { Printer.current.inks.map { $0.rgb } }
+    static var display: [(Double, Double, Double)] { Printer.current.inks.map { $0.display } }
     /// Which channel a cartridge name from the print queue belongs to ("LightLightBlack", "Vivid Magenta"...).
     static func index(forMarker name: String) -> Int? {
         let key = name.lowercased().filter { $0.isLetter }
         return names.firstIndex { $0.lowercased().filter { $0.isLetter } == key }
     }
-    /// The R3000 has one black channel and swaps between Matte Black and Photo Black by media type.
+    /// One black channel, swapped between Matte Black and Photo Black by media type.
     static func blackInk(forMedia code: String) -> String {
         (Printer.media(code)?.matteBlack ?? false) ? "Matte Black" : "Photo Black"
     }
@@ -82,11 +72,21 @@ struct ChannelStat: Identifiable {
 // MARK: - Reading the printer
 
 enum InkReader {
+    /// The app reads the English wording of lpstat and lp ("printer", "now printing", "request id is"),
+    /// so those tools are always run in the plain C locale, whatever language the Mac is set to.
+    static let plainEnvironment: [String: String] = {
+        var env = ProcessInfo.processInfo.environment
+        env["LC_ALL"] = "C"
+        env["LANG"] = "C"
+        return env
+    }()
+
     static func shell(_ exe: String, _ args: [String]) -> String? {
         guard FileManager.default.isExecutableFile(atPath: exe) else { return nil }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
+        p.environment = plainEnvironment
         let out = Pipe()
         p.standardOutput = out
         p.standardError = Pipe()
@@ -96,13 +96,26 @@ enum InkReader {
         return String(data: data, encoding: .utf8)
     }
 
-    /// The address of the printer itself, but only when the print queue already talks IPP to it.
-    /// (No searching the network: the nearest Epson that answers may be a different printer.)
+    private static var cachedURI: [String: String] = [:]
+
+    /// The address of the printer itself. Always used when the print queue already talks IPP to it.
+    /// Printers that only report levels over their own IPP address (the P900) are also looked up on
+    /// the network; for the others that search is skipped, because the first Epson to answer may be
+    /// a different printer.
     private static func printerURI(queue: String) -> String? {
         if let v = shell("/usr/bin/lpstat", ["-v", queue]),
            let r = v.range(of: ": ") {
             let uri = v[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
             if uri.hasPrefix("ipp://") || uri.hasPrefix("ipps://") { return uri }
+        }
+        guard Printer.current.readsInkOverNetwork else { return nil }
+        if let known = cachedURI[queue] { return known }
+        for pattern in ["EPSON*", "EPSON"] {
+            guard let out = shell("/usr/bin/ippfind", ["-T", "4", "-n", pattern]) else { continue }
+            let found = out.components(separatedBy: "\n")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .first { $0.hasPrefix("ipp") }
+            if let f = found { cachedURI[queue] = f; return f }
         }
         return nil
     }
@@ -111,8 +124,8 @@ enum InkReader {
         shell("/usr/bin/ipptool", ["-tv", uri, "/usr/share/cups/ipptool/get-printer-attributes.test"])
     }
 
-    /// Reads marker-levels, matched to cartridges by marker-names. The R3000 lists its cartridges
-    /// Yellow first and Matte Black last, which is not the order the app shows them in.
+    /// Reads marker-levels, matched to cartridges by marker-names when the printer gives names the app
+    /// knows. The R3000 lists its cartridges Yellow first and Matte Black last, not the order shown here.
     static func parse(_ out: String) -> InkReading? {
         var nums: [Int] = []
         var markers: [String] = []
@@ -134,18 +147,21 @@ enum InkReader {
         }
         if state == "unknown" && reasons.isEmpty { return nil }
         var levels = [Int](repeating: -1, count: Ink.names.count)
-        if markers.count == nums.count {
-            for (name, n) in zip(markers, nums) {
-                if let i = Ink.index(forMarker: name) { levels[i] = n }
-            }
+        let slots = markers.map { Ink.index(forMarker: $0) }
+        if markers.count == nums.count, !slots.isEmpty, !slots.contains(nil) {
+            for (slot, n) in zip(slots, nums) { levels[slot!] = n }
+        } else {
+            // No names, or names this app does not know: take the levels in the order they come.
+            for (i, n) in nums.enumerated() where i < levels.count { levels[i] = n }
         }
         return InkReading(levels: levels, state: state, reasons: reasons)
     }
 
     /// Reads supply levels. Epson's driver keeps the print queue's levels up to date over USB and its
     /// own network link, so the queue is the main source; an IPP queue is asked directly first.
-    static func read(queue: String) -> InkReading? {
-        if let uri = printerURI(queue: queue), let o = ask(uri), let r = parse(o), r.hasLevels { return r }
+    /// localOnly asks only the Mac's own print system, never the printer.
+    static func read(queue: String, localOnly: Bool = false) -> InkReading? {
+        if !localOnly, let uri = printerURI(queue: queue), let o = ask(uri), let r = parse(o), r.hasLevels { return r }
         if let o = ask("ipp://localhost/printers/\(queue)") { return parse(o) }
         return nil
     }
@@ -191,10 +207,18 @@ final class PrintStats: ObservableObject {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         dir = base.appendingPathComponent("P900Print", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        records = load("prints.json")
-        for i in records.indices { records[i].paper = PaperCatalog.currentName(records[i].paper) }
-        snapshots = load("ink.json")
+        reload()
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.compactHistory() }
+    }
+
+    /// Loads the history and ink records of the chosen printer. Called again when the printer changes.
+    func reload() {
+        records = load(Printer.current.printsFile)
+        for i in records.indices { records[i].paper = PaperCatalog.currentName(records[i].paper) }
+        snapshots = load(Printer.current.inkFile)
+        reading = nil
+        readNote = ""
+        lastChecked = nil
     }
 
     // MARK: Keeping history small
@@ -217,6 +241,7 @@ final class PrintStats: ObservableObject {
         }
         guard !todo.isEmpty else { return }
         compacting = true
+        let pid = Printer.current.id
         let root = Self.historyRoot.standardizedFileURL.path + "/"
 
         DispatchQueue.global(qos: .background).async { [weak self] in
@@ -244,11 +269,12 @@ final class PrintStats: ObservableObject {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.compacting = false
-                guard !changed.isEmpty else { return }
+                // The list on screen belongs to another printer now; the next launch tidies this one.
+                guard !changed.isEmpty, pid == Printer.current.id else { return }
                 for i in self.records.indices {
                     if let n = changed[self.records[i].id] { self.records[i].sourceName = n }
                 }
-                self.store(self.records, "prints.json")
+                self.store(self.records, Printer.current.printsFile)
             }
         }
     }
@@ -272,8 +298,11 @@ final class PrintStats: ObservableObject {
 
     // MARK: Recording
 
-    static let historyRoot: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Pictures/R3000 Print History", isDirectory: true)
+    /// Each printer keeps its copies in its own folder in Pictures, e.g. "R3000 Print History".
+    static var historyRoot: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Pictures/\(Printer.current.historyFolder)", isDirectory: true)
+    }
 
     func openHistoryFolder() {
         try? FileManager.default.createDirectory(at: Self.historyRoot, withIntermediateDirectories: true)
@@ -313,13 +342,15 @@ final class PrintStats: ObservableObject {
         let source = job.imageURL
         let base = rec
 
+        let pid = Printer.current.id
+        let root = Self.historyRoot
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var finished = base
             let fm = FileManager.default
             let f = DateFormatter()
             f.dateFormat = "yyyy-MM-dd HHmmss"
             let safe = base.title.replacingOccurrences(of: "/", with: "-")
-            let folder = Self.historyRoot.appendingPathComponent("\(f.string(from: base.date)) \(safe)",
+            let folder = root.appendingPathComponent("\(f.string(from: base.date)) \(safe)",
                                                                  isDirectory: true)
             if (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
                 finished.folder = folder.path
@@ -331,12 +362,21 @@ final class PrintStats: ObservableObject {
                     try? data.write(to: folder.appendingPathComponent("thumb.jpg"))
                 }
             }
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.records.append(finished)
-                self.store(self.records, "prints.json")
-                self.compactHistory()
-            }
+            DispatchQueue.main.async { self?.add(finished, printer: pid) }
+        }
+    }
+
+    /// Adds a print to the history of the printer it was sent to, which may no longer be the chosen
+    /// one if you switched printers while the copy was being saved.
+    private func add(_ rec: PrintRecord, printer pid: String) {
+        if pid == Printer.current.id {
+            records.append(rec)
+            store(records, Printer.current.printsFile)
+            compactHistory()
+        } else if let m = PrinterModel.find(pid) {
+            var other: [PrintRecord] = load(m.printsFile)
+            other.append(rec)
+            store(other, m.printsFile)
         }
     }
 
@@ -350,7 +390,7 @@ final class PrintStats: ObservableObject {
             }
         }
         records.removeAll { $0.id == id }
-        store(records, "prints.json")
+        store(records, Printer.current.printsFile)
     }
 
     // MARK: Ink levels
@@ -363,21 +403,34 @@ final class PrintStats: ObservableObject {
     }
 
     func refreshInk(queue: String, retryWhenBusy: Bool = false) {
+        let pid = Printer.current.id
         DispatchQueue.global(qos: .utility).async { [weak self] in
+            var r: InkReading?
             if Self.queueIsBusy(queue) {
-                DispatchQueue.main.async {
-                    self?.readNote = "Ink check paused while a job is printing."
-                    if retryWhenBusy {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
-                            self?.refreshInk(queue: queue, retryWhenBusy: true)
+                // The Mac's own print system can still be asked: that never reaches the printer. Where
+                // the driver keeps the queue's levels up to date (the R3000) that is all it takes, so a
+                // job stuck in the queue no longer freezes the levels.
+                let local = InkReader.read(queue: queue, localOnly: true)
+                guard let l = local, l.hasLevels else {
+                    DispatchQueue.main.async {
+                        guard pid == Printer.current.id else { return }
+                        self?.readNote = "Ink check paused while a job is printing."
+                        if retryWhenBusy {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 45) {
+                                guard pid == Printer.current.id else { return }
+                                self?.refreshInk(queue: queue, retryWhenBusy: true)
+                            }
                         }
                     }
+                    return
                 }
-                return
+                r = l
+            } else {
+                r = InkReader.read(queue: queue)
             }
-            let r = InkReader.read(queue: queue)
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                // A reading that comes back after you switched printers belongs to the other printer.
+                guard let self = self, pid == Printer.current.id else { return }
                 self.reading = r
                 guard let r = r else {
                     self.readNote = "Could not talk to the print queue \(queue)."
@@ -390,7 +443,7 @@ final class PrintStats: ObservableObject {
                     if last == nil || last!.levels != r.levels {
                         self.snapshots.append(InkSnapshot(date: Date(), levels: r.levels,
                                                           source: "cups", raw: r.reasons))
-                        self.store(self.snapshots, "ink.json")
+                        self.store(self.snapshots, Printer.current.inkFile)
                     }
                 } else {
                     self.readNote = "The printer is not reporting levels right now."
@@ -401,20 +454,23 @@ final class PrintStats: ObservableObject {
 
     /// Check again shortly after a print, in case the printer reports levels.
     func refreshAfterPrint(queue: String) {
+        let pid = Printer.current.id
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+            guard pid == Printer.current.id else { return }
             self?.refreshInk(queue: queue, retryWhenBusy: true)
         }
     }
 
     /// Levels typed in from System Settings > Printers > Supply Levels.
     func addManual(levels: [Int], queue: String) {
+        let pid = Printer.current.id
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let raw = InkReader.read(queue: queue)?.reasons
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, pid == Printer.current.id else { return }
                 let clean = levels.map { max(-1, min(100, $0)) }
                 self.snapshots.append(InkSnapshot(date: Date(), levels: clean, source: "manual", raw: raw))
-                self.store(self.snapshots, "ink.json")
+                self.store(self.snapshots, Printer.current.inkFile)
             }
         }
     }
@@ -502,13 +558,15 @@ final class PrintStats: ObservableObject {
                               blackInk: Ink.blackInk(forMedia: paper.mediaCode))
         rec.settings = settings
 
+        let pid = Printer.current.id
+        let root = Self.historyRoot
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var finished = rec
             let fm = FileManager.default
             let f = DateFormatter()
             f.dateFormat = "yyyy-MM-dd HHmmss"
             let safe = rec.title.replacingOccurrences(of: "/", with: "-")
-            let folder = Self.historyRoot.appendingPathComponent("\(f.string(from: rec.date)) \(safe)",
+            let folder = root.appendingPathComponent("\(f.string(from: rec.date)) \(safe)",
                                                                  isDirectory: true)
             if (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil {
                 finished.folder = folder.path
@@ -520,12 +578,7 @@ final class PrintStats: ObservableObject {
                     try? data.write(to: folder.appendingPathComponent("thumb.jpg"))
                 }
             }
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.records.append(finished)
-                self.store(self.records, "prints.json")
-                self.compactHistory()
-            }
+            DispatchQueue.main.async { self?.add(finished, printer: pid) }
         }
     }
 }

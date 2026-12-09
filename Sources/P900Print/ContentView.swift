@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @EnvironmentObject var s: AppState
     @ObservedObject private var mon = PrinterMonitor.shared
+    @Environment(\.openWindow) private var openWindow
 
     /// The status pill only appears when there is something to report.
     private var showStatus: Bool {
@@ -55,19 +56,19 @@ struct ContentView: View {
             }
             ToolbarItem(placement: .navigation) {
                 Menu {
-                    Picker("Theme", selection: $s.themeChoice) {
-                        ForEach(ThemeChoice.allCases, id: \.self) { t in
-                            Text(t.label).tag(t)
+                    Picker("Theme", selection: $s.themeID) {
+                        ForEach(s.themes) { t in
+                            Text(t.name).tag(t.id)
                         }
+                        Text(Theme.autoName).tag(Theme.autoID)
                     }
                     .pickerStyle(.inline)
                     Divider()
-                    Button("Show Log") { s.tab = .log }
-                        .keyboardShortcut("l", modifiers: .command)
+                    Button("Settings…") { openWindow(id: "settings") }
                 } label: {
-                    Image(systemName: s.palette.safelight ? "moon.fill" : "sun.max")
+                    Image(systemName: "paintpalette")
                 }
-                .help("Theme and log")
+                .help("Theme and settings")
             }
             ToolbarItem(placement: .primaryAction) {
                 if showStatus { StatusPill() }
@@ -76,14 +77,27 @@ struct ContentView: View {
                 Picker("", selection: $s.tab) {
                     Text("Print").tag(AppTab.print)
                     Text("Printer").tag(AppTab.printer)
+                    Text("Log").tag(AppTab.log)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 180)
+                .frame(width: 260)
             }
         }
         .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
             s.handleDrop(providers)
+        }
+        .onChange(of: s.queueWindowRequest) { _ in openWindow(id: "queue") }
+        .sheet(isPresented: $s.showPrinterChooser) {
+            // First run has nothing to cancel back to.
+            PrinterChooser(canCancel: UserDefaults.standard.bool(forKey: "printerChosen")) {
+                s.showPrinterChooser = false
+            }
+            .environmentObject(s)
+            .fontDesign(.monospaced)
+            .tint(s.palette.accent)
+            .preferredColorScheme(.dark)
+            .interactiveDismissDisabled(!UserDefaults.standard.bool(forKey: "printerChosen"))
         }
     }
 }
@@ -406,7 +420,7 @@ struct ControlsPane: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         if Printer.media(p.mediaCode)?.frontOnly == true && !s.selectedSheet.frontFeed {
-                            Text("This media type only feeds from the front, which takes 8.5 × 11 and larger. Pick a larger sheet.")
+                            Text("This media type only feeds from the front, which does not take this sheet size. Pick a larger sheet.")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                         }
@@ -645,7 +659,7 @@ struct ControlsPane: View {
                         Button(role: .destructive) { s.cancelAllJobs() } label: {
                             Text("Cancel all jobs").frame(maxWidth: .infinity)
                         }
-                        .help("Clears every job from the R3000 print queue")
+                        .help("Clears every job from the print queue")
                     }
                     .controlSize(.large)
                     Picker("", selection: $s.printQuality) {
@@ -662,9 +676,19 @@ struct ControlsPane: View {
 
                 DisclosureGroup("Extras (this paper)") {
                     VStack(alignment: .leading, spacing: 8) {
+                        if Printer.current.hasFinishExtras {
+                            Toggle("Black Enhance Overcoat", isOn: Binding(get: { s.flag(\.overcoat) },
+                                                                          set: { s.setFlag(\.overcoat, $0) }))
+                            Toggle("Gloss Smoothing", isOn: Binding(get: { s.flag(\.glossSmooth) },
+                                                                   set: { s.setFlag(\.glossSmooth, $0) }))
+                            Toggle("Bottom edge quality priority", isOn: Binding(get: { s.flag(\.bottomEdge) },
+                                                                                set: { s.setFlag(\.bottomEdge, $0) }))
+                        }
                         Toggle("High speed (prints both directions)", isOn: Binding(get: { s.flag(\.highSpeed, default: true) },
                                                                                    set: { s.setFlag(\.highSpeed, $0) }))
-                        Text("On by default. Off prints in one direction only, which is slower and can be a touch sharper.")
+                        Text(Printer.current.hasFinishExtras
+                             ? "These change how much ink goes down, so a custom profile may match a little less closely. High speed is on by default, the others off."
+                             : "On by default. Off prints in one direction only, which is slower and can be a touch sharper.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

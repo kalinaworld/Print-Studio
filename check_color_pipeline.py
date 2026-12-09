@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Paper-free color check for Print Studio (Epson Stylus Photo R3000).
+Paper-free color check for Print Studio.
 
 Renders a patch chart through the app's real color pipeline, pushes the resulting PDF through the
 same macOS/Epson print filters a real job uses, but writes the result to a file instead of the printer.
 Then it reads the patch colors back out and compares them with what the app converted.
 
 Run:  python3 check_color_pipeline.py [paper-profile-file-name]
+Checks the printer chosen in the app, with that printer's default paper unless you name a profile.
 Uses no ink and no paper. Writes color-check.txt next to this script.
 """
 import glob
@@ -18,12 +19,11 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.expanduser("~/Applications/Kalina Print Studio.app/Contents/MacOS/P900Print")
-# The PPD of an installed R3000 queue (whatever it is called), or the reference copy in this folder.
-SYSTEM_PPDS = sorted(p for p in glob.glob("/etc/cups/ppd/*.ppd") if "r3000" in os.path.basename(p).lower())
-LOCAL_PPD = os.path.join(HERE, "EPSON_Stylus_Photo_R3000.ppd")
+# Reference copies of the driver PPDs, used when no queue for the printer is installed.
+LOCAL_PPDS = {"r3000": os.path.join(HERE, "EPSON_Stylus_Photo_R3000.ppd")}
 OUT = os.path.join(HERE, "selftest")
 REPORT = os.path.join(HERE, "color-check.txt")
-PAPER = sys.argv[1] if len(sys.argv) > 1 else "SPR3000 Premium Luster.icc"
+PAPER = sys.argv[1] if len(sys.argv) > 1 else None
 
 # The driver options come from the app itself (expected.json), so they are the ones a real job carries.
 JOB_OPTIONS = []
@@ -176,21 +176,29 @@ def main():
     if not os.path.exists(APP):
         say("Kalina Print Studio is not installed at %s. Run ./build.sh first." % APP)
         return
-    say("Building the test chart with the app's color pipeline (paper profile: %s)..." % PAPER)
-    res = subprocess.run([APP, "--selftest", OUT, PAPER], capture_output=True, text=True)
+    say("Building the test chart with the app's color pipeline (paper profile: %s)..." % (PAPER or "the printer's default"))
+    res = subprocess.run([APP, "--selftest", OUT] + ([PAPER] if PAPER else []), capture_output=True, text=True)
     if res.returncode != 0:
         say("self test failed: " + (res.stderr or res.stdout).strip())
         return
     with open(os.path.join(OUT, "expected.json")) as fh:
         expected = json.load(fh)
     JOB_OPTIONS[:] = expected["options"]
+    say("printer: %s, paper profile: %s" % (expected.get("printer", "?"), expected.get("profile", "?")))
     say("printer media: %s" % expected.get("media", "?"))
     say("driver options: " + " ".join(JOB_OPTIONS))
     for n in expected.get("notes", []):
         say("note: " + n)
 
-    readable = [p for p in SYSTEM_PPDS if os.access(p, os.R_OK)]
-    ppd = readable[0] if readable else LOCAL_PPD
+    # The PPD of an installed queue for this printer (whatever it is called), or the reference copy here.
+    hints = expected.get("queueHints", [])
+    installed = sorted(p for p in glob.glob("/etc/cups/ppd/*.ppd")
+                       if any(h in os.path.basename(p).lower() for h in hints) and os.access(p, os.R_OK))
+    local = [v for k, v in LOCAL_PPDS.items() if k in hints and os.path.exists(v)]
+    if not installed and not local:
+        say("No driver PPD found for this printer. Add the printer with Epson's driver first.")
+        return
+    ppd = (installed + local)[0]
     say("driver PPD: %s" % ppd)
     results = {}
     for label, name in (("tagged", expected["pdfs"]["tagged"]), ("device", expected["pdfs"]["device"])):

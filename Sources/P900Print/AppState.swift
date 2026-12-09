@@ -43,20 +43,103 @@ final class AppState: ObservableObject {
     static let shared = AppState()
 
     @Published var tab: AppTab = .print
-    @Published var themeChoice: ThemeChoice = .room {
-        didSet { UserDefaults.standard.set(themeChoice.rawValue, forKey: "theme") }
+    /// The id of a built-in theme ("room", "safelight", "led", "videodrome"), "auto", or of a theme made in Settings.
+    @Published var themeID: String = Theme.room.id {
+        didSet { UserDefaults.standard.set(themeID, forKey: "theme") }
+    }
+    /// Themes made in Settings.
+    @Published var customThemes: [Theme] = [] {
+        didSet {
+            if let data = try? JSONEncoder().encode(customThemes) {
+                UserDefaults.standard.set(data, forKey: "customThemes")
+            }
+        }
     }
     /// Bumped by a timer so the Auto theme flips at dusk without a click.
     @Published var themeTick = 0
 
-    var palette: Palette {
-        switch themeChoice {
-        case .room: return .room
-        case .safelight: return .safelight
-        case .auto:
+    var themes: [Theme] { Theme.builtIn + customThemes }
+
+    /// The theme in use right now (Auto resolves to one of the two built-in themes).
+    var activeTheme: Theme {
+        if themeID == Theme.autoID {
             let h = Calendar.current.component(.hour, from: Date())
             return (h >= 18 || h < 6) ? .safelight : .room
         }
+        return themes.first(where: { $0.id == themeID }) ?? .room
+    }
+
+    var palette: Palette { activeTheme.palette }
+
+    /// Starts a new theme from a copy of the one in use and switches to it.
+    @discardableResult
+    func addTheme() -> Theme {
+        var t = activeTheme
+        t.id = UUID().uuidString
+        let taken = Set(themes.map { $0.name })
+        var n = 1
+        var name = "My Theme"
+        while taken.contains(name) { n += 1; name = "My Theme \(n)" }
+        t.name = name
+        customThemes.append(t)
+        themeID = t.id
+        return t
+    }
+
+    func updateTheme(_ t: Theme) {
+        if let i = customThemes.firstIndex(where: { $0.id == t.id }) { customThemes[i] = t }
+    }
+
+    func deleteTheme(_ id: String) {
+        customThemes.removeAll { $0.id == id }
+        if themeID == id { themeID = Theme.room.id }
+    }
+
+    // Printer
+    /// The id of the chosen PrinterModel. Change it with selectPrinter.
+    @Published var printerID: String = Printer.current.id
+    /// Bumped to bring up the Print Queue window (when a print is sent, or from the status pill).
+    @Published var queueWindowRequest = 0
+    /// Shows the printer chooser. Set on first run and by "Change printer…".
+    @Published var showPrinterChooser = false
+
+    /// Switches the app to a printer model and print queue, and loads that printer's papers,
+    /// print history and ink records. Each printer remembers its own queue and paper.
+    func selectPrinter(_ model: PrinterModel, queue newQueue: String?) {
+        let d = UserDefaults.standard
+        if model.id != Printer.current.id {
+            // A print being prepared reads the printer's settings as it goes, so it has to finish first.
+            if isBusy {
+                logLine("Wait until the current print has been sent before changing printers.")
+                showPrinterChooser = false
+                return
+            }
+            save()
+            // Read what the new printer had saved before anything is written under its name:
+            // setting queue or paperID below saves both right away.
+            let savedQueue = d.string(forKey: "queue-\(model.id)")
+            let savedPaper = d.string(forKey: "paperID-\(model.id)") ?? ""
+            Printer.current = model
+            printerID = model.id
+            d.set(model.id, forKey: "printerModel")
+            queue = newQueue ?? savedQueue ?? model.defaultQueue
+            paperID = savedPaper
+            overrides = Self.loadOverrides()    // also rebuilds the paper list
+            if !SheetSize.all.contains(where: { $0.id == sheetID }) { sheetID = "letter" }
+            // Prints parked in other tabs were set up for the other printer's papers and sheets.
+            for i in sessions.indices {
+                if !papers.contains(where: { $0.id == sessions[i].paperID }) { sessions[i].paperID = "" }
+                if !SheetSize.all.contains(where: { $0.id == sessions[i].sheetID }) { sessions[i].sheetID = "letter" }
+            }
+            PrintStats.shared.reload()
+            logLine("Printer set to \(model.name).")
+        } else if let q = newQueue {
+            queue = q
+        }
+        d.set(true, forKey: "printerChosen")
+        showPrinterChooser = false
+        PrintStats.shared.refreshInk(queue: queue)
+        PrinterMonitor.shared.refresh(queue: queue)
     }
 
     // Image
@@ -200,7 +283,7 @@ final class AppState: ObservableObject {
 
     init() {
         let d = UserDefaults.standard
-        if let v = d.string(forKey: "paperID") { paperID = v }
+        if let v = d.string(forKey: "paperID-\(Printer.current.id)") ?? d.string(forKey: "paperID") { paperID = v }
         // The sheet size always starts at 8.5 x 11, the most common one, instead of remembering the last used.
         if let v = d.string(forKey: "mode"), let m = LayoutMode(rawValue: v) { mode = m }
         if let v = d.string(forKey: "intent"), let i = Intent(rawValue: v) { intent = i }
@@ -210,16 +293,22 @@ final class AppState: ObservableObject {
         if d.object(forKey: "cropMarks") != nil { cropMarks = d.bool(forKey: "cropMarks") }
         if d.object(forKey: "border") != nil { border = d.double(forKey: "border") }
         if d.object(forKey: "useCM") != nil { useCM = d.bool(forKey: "useCM") }
-        if let v = d.string(forKey: "theme"), let t = ThemeChoice(rawValue: v) { themeChoice = t }
+        if let data = d.data(forKey: "customThemes"),
+           let t = try? JSONDecoder().decode([Theme].self, from: data) {
+            customThemes = t
+        }
+        if let v = d.string(forKey: "theme"),
+           v == Theme.autoID || themes.contains(where: { $0.id == v }) { themeID = v }
         if d.object(forKey: "blackPoint") != nil { blackPoint = d.bool(forKey: "blackPoint") }
         if d.object(forKey: "tagV2") != nil { tagWithPaperProfile = d.bool(forKey: "tagV2") }
-        if let v = d.string(forKey: "queue"), !v.isEmpty { queue = v }
+        if let v = d.string(forKey: "queue-\(Printer.current.id)") ?? d.string(forKey: "queue"), !v.isEmpty { queue = v }
+        // A saved queue that is gone (renamed, or never existed) is swapped for this printer's real one.
+        if let q = Spooler.resolveQueue(queue) { queue = q }
+        // First run: ask which printer to use.
+        showPrinterChooser = !d.bool(forKey: "printerChosen")
         if d.object(forKey: "pdfEnabled") != nil { pdfEnabled = d.bool(forKey: "pdfEnabled") }
         if let v = d.string(forKey: "printQuality"), let q = PrintQuality(rawValue: v) { printQuality = q }
-        if let data = d.data(forKey: "overrides"),
-           let o = try? JSONDecoder().decode([String: PaperOverride].self, from: data) {
-            overrides = o
-        }
+        overrides = Self.loadOverrides()
         rebuildPapers()
         sessions = [PrintSession(id: activeID)]
     }
@@ -377,6 +466,8 @@ final class AppState: ObservableObject {
         d.set(blackPoint, forKey: "blackPoint")
         d.set(tagWithPaperProfile, forKey: "tagV2")
         d.set(queue, forKey: "queue")
+        d.set(queue, forKey: "queue-\(Printer.current.id)")
+        d.set(paperID, forKey: "paperID-\(Printer.current.id)")
         d.set(hAlign.rawValue, forKey: "hAlign")
         d.set(vAlign.rawValue, forKey: "vAlign")
         d.set(halfPosition.rawValue, forKey: "half")
@@ -385,10 +476,20 @@ final class AppState: ObservableObject {
         d.set(useCM, forKey: "useCM")
     }
 
+    /// Paper pairings and hidden papers are kept per printer: a media code or finish option set for
+    /// one printer means nothing to another.
     private func saveOverrides() {
         if let data = try? JSONEncoder().encode(overrides) {
-            UserDefaults.standard.set(data, forKey: "overrides")
+            UserDefaults.standard.set(data, forKey: "overrides-\(Printer.current.id)")
         }
+    }
+
+    /// The chosen printer's paper settings. Falls back to the single list older versions saved.
+    private static func loadOverrides() -> [String: PaperOverride] {
+        let d = UserDefaults.standard
+        guard let data = d.data(forKey: "overrides-\(Printer.current.id)") ?? d.data(forKey: "overrides"),
+              let o = try? JSONDecoder().decode([String: PaperOverride].self, from: data) else { return [:] }
+        return o
     }
 
     // MARK: Papers
@@ -397,7 +498,7 @@ final class AppState: ObservableObject {
         papers = PaperCatalog.build(overrides: overrides)
         let visible = papers.filter { !$0.hidden }
         if !visible.contains(where: { $0.id == paperID }) {
-            let preferred = visible.first(where: { $0.id == "SPR3000 Premium Luster.icc" })
+            let preferred = visible.first(where: { $0.id == Printer.current.defaultPaper })
             paperID = (preferred ?? visible.first)?.id ?? ""
         }
     }
@@ -414,7 +515,13 @@ final class AppState: ObservableObject {
         overrides[id] = o
     }
 
-    /// Per-paper switches (high speed), stored with the paper.
+    /// The P900's per-paper finish options. Always off on printers that do not have them.
+    var finishExtras: FinishExtras {
+        guard Printer.current.hasFinishExtras else { return FinishExtras() }
+        return FinishExtras(overcoat: flag(\.overcoat), glossSmooth: flag(\.glossSmooth), bottomEdge: flag(\.bottomEdge))
+    }
+
+    /// Per-paper switches (high speed, and the P900's finish options), stored with the paper.
     func flag(_ key: KeyPath<PaperOverride, Bool?>, default d: Bool = false) -> Bool {
         overrides[paperID]?[keyPath: key] ?? d
     }
@@ -562,8 +669,8 @@ final class AppState: ObservableObject {
         sourceDPI = x.sourceDPI; sourceProfileName = x.sourceProfileName; dateTaken = x.dateTaken
         mode = x.mode; orientation = x.orientation; border = x.border
         customScale = x.customScale; halfSize = x.halfSize; copies = x.copies
-        if !x.paperID.isEmpty { paperID = x.paperID }
-        sheetID = x.sheetID
+        if papers.contains(where: { $0.id == x.paperID }) { paperID = x.paperID }
+        if SheetSize.all.contains(where: { $0.id == x.sheetID }) { sheetID = x.sheetID }
         hAlign = x.hAlign; vAlign = x.vAlign; halfPosition = x.halfPosition
         cropMarks = x.cropMarks; brightness = x.brightness; contrast = x.contrast; saturation = x.saturation; logText = x.logText
         pdfPageCount = x.pdfPageCount; pdfPage = x.pdfPage; pdfRange = x.pdfRange
@@ -639,12 +746,16 @@ final class AppState: ObservableObject {
 
     func load(url: URL) {
         if url.pathExtension.lowercased() == "pdf" {
+            // Settings waiting from "Print again" belong to this file only.
+            let settings = pendingSettings
+            pendingSettings = nil
             if !pdfEnabled {
                 pdfBlockedURL = url
                 return
             }
             pdfBlockedURL = nil
             loadPDF(url: url)
+            if let p = settings, isPDF { apply(settings: p) }
             return
         }
         pdfBlockedURL = nil
@@ -818,6 +929,8 @@ final class AppState: ObservableObject {
          "hAlign": hAlign.rawValue, "vAlign": vAlign.rawValue, "half": halfPosition.rawValue,
          "cropMarks": cropMarks ? "1" : "0", "intent": intent.rawValue,
          "blackPoint": blackPoint ? "1" : "0", "copies": String(copies),
+         "overcoat": finishExtras.overcoat ? "1" : "0",
+         "glossSmooth": finishExtras.glossSmooth ? "1" : "0", "bottomEdge": finishExtras.bottomEdge ? "1" : "0",
          "highSpeed": flag(\.highSpeed, default: true) ? "1" : "0"]
     }
 
@@ -839,6 +952,11 @@ final class AppState: ObservableObject {
         if let v = d["intent"], let i = Intent(rawValue: v) { intent = i }
         if let v = d["blackPoint"] { blackPoint = (v == "1") }
         if let v = d["copies"], let c = Int(v), c > 0 { copies = c }
+        if Printer.current.hasFinishExtras {
+            if let v = d["overcoat"] { setFlag(\.overcoat, v == "1") }
+            if let v = d["glossSmooth"] { setFlag(\.glossSmooth, v == "1") }
+            if let v = d["bottomEdge"] { setFlag(\.bottomEdge, v == "1") }
+        }
         if let v = d["highSpeed"] { setFlag(\.highSpeed, v == "1") }
     }
 
@@ -874,7 +992,7 @@ final class AppState: ObservableObject {
         guard !isBusy, let url = imageURL, let paper = selectedPaper, let lay = layout else { return }
         if !dryRun {
             guard let found = Spooler.resolveQueue(queue) else {
-                logLine("No R3000 print queue found. Add the printer in System Settings > Printers & Scanners using the Epson driver, then try again.")
+                logLine("No print queue found for the \(Printer.current.name). Add the printer in System Settings > Printers & Scanners using the Epson driver, or pick another printer on the Printer tab.")
                 return
             }
             if found != queue {
@@ -885,7 +1003,7 @@ final class AppState: ObservableObject {
         let job = PrintJob(imageURL: url, pixels: pixelSize, layout: lay, sheet: selectedSheet,
                            paper: paper, intent: intent, blackPoint: blackPoint,
                            tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,
-                           highSpeed: flag(\.highSpeed, default: true),
+                           highSpeed: flag(\.highSpeed, default: true), extras: finishExtras,
                            quality: printQuality, tone: tone)
         let settingsSnapshot = currentSettings()
         let allowedUntil = allowQueueUntil
@@ -893,7 +1011,7 @@ final class AppState: ObservableObject {
         let previewSnapshot = preview
         let modeSnapshot = mode.rawValue
         isBusy = true
-        if !dryRun { sendState = .sending }
+        if !dryRun { sendState = .sending; queueWindowRequest += 1 }
         logLine(dryRun ? "Rendering PDF…" : "Preparing print…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if !dryRun {
@@ -947,7 +1065,7 @@ final class AppState: ObservableObject {
         guard !pages.isEmpty else { logLine("No pages selected."); return }
         if !dryRun {
             guard let found = Spooler.resolveQueue(queue) else {
-                logLine("No R3000 print queue found. Add the printer in System Settings > Printers & Scanners using the Epson driver, then try again.")
+                logLine("No print queue found for the \(Printer.current.name). Add the printer in System Settings > Printers & Scanners using the Epson driver, or pick another printer on the Printer tab.")
                 return
             }
             if found != queue {
@@ -961,7 +1079,7 @@ final class AppState: ObservableObject {
         let job = PDFPrintJob(url: url, pages: pages, settings: settings, sheet: selectedSheet,
                               paper: paper, intent: intent, blackPoint: blackPoint,
                               tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,
-                              highSpeed: flag(\.highSpeed, default: true),
+                              highSpeed: flag(\.highSpeed, default: true), extras: finishExtras,
                               quality: printQuality, tone: tone)
         let settingsSnapshot = currentSettings()
         let previewSnapshot = preview
@@ -969,7 +1087,7 @@ final class AppState: ObservableObject {
         let q = queue
         pdfStop.set(false)
         isBusy = true
-        if !dryRun { sendState = .sending }
+        if !dryRun { sendState = .sending; queueWindowRequest += 1 }
         logLine(dryRun ? "Rendering PDF preview…" : "Preparing PDF print (\(pages.count) page\(pages.count == 1 ? "" : "s"))…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if !dryRun {
@@ -1046,7 +1164,6 @@ final class AppState: ObservableObject {
             let status = (InkReader.shell("/usr/bin/lpstat", ["-p", q]) ?? "").lowercased()
             if status.contains("now printing") && Date() >= allowedUntil {
                 DispatchQueue.main.async {
-                    self?.isBusy = false
                     self?.allowCancelUntil = Date().addingTimeInterval(20)
                     self?.logLine("A job is being sent to the printer right now. Cancelling it from the Mac can knock the printer offline. It is safer to stop it with the printer's own cancel button. Press Cancel all jobs again within 20 seconds to cancel from the Mac anyway.")
                 }
@@ -1062,7 +1179,6 @@ final class AppState: ObservableObject {
             let wentOffline = after.contains("offline") || after.contains("disabled") || after.contains("paused")
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.isBusy = false
                 let stats = PrintStats.shared
                 let doomed = stats.records.filter { !$0.jobID.isEmpty && queued.contains($0.jobID) }
                 for r in doomed { stats.deleteRecord(r.id) }
@@ -1075,6 +1191,41 @@ final class AppState: ObservableObject {
                 if wentOffline {
                     self.logLine("The printer now shows as offline. Switch it off and on again, wait a minute, then print.")
                 }
+            }
+        }
+    }
+
+    /// Cancels one job and drops it from the print history, since it never finished printing.
+    func cancelJob(_ job: QueuedJob) {
+        let q = queue
+        let title = PrintStats.shared.records.first { $0.jobID == job.id }?.title ?? job.id
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            JobControl.cancel(job)
+            DispatchQueue.main.async {
+                let stats = PrintStats.shared
+                for r in stats.records.filter({ $0.jobID == job.id }) { stats.deleteRecord(r.id) }
+                self?.logLine("Cancelled \(title) and removed it from history.")
+                PrinterMonitor.shared.refresh(queue: q)
+            }
+        }
+    }
+
+    /// Holds a waiting job, or lets a held one go.
+    func setHeld(_ job: QueuedJob, _ held: Bool) {
+        let q = queue
+        DispatchQueue.global(qos: .userInitiated).async {
+            if held { JobControl.hold(job) } else { JobControl.release(job) }
+            DispatchQueue.main.async { PrinterMonitor.shared.refresh(queue: q) }
+        }
+    }
+
+    func resumeQueue() {
+        let q = queue
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            JobControl.resume(queue: q)
+            DispatchQueue.main.async {
+                self?.logLine("Asked macOS to resume the print queue \(q).")
+                PrinterMonitor.shared.refresh(queue: q)
             }
         }
     }

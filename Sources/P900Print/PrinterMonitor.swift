@@ -7,6 +7,66 @@ struct QueuedJob: Identifiable {
     let user: String
     let bytes: Int
     let created: Date?
+    // From the job's own record in the print system (empty when it could not be read).
+    var state = ""          // pending, pending-held, processing, processing-stopped
+    var reasons = ""        // job-state-reasons, e.g. job-printing
+    var progress = 0        // job-media-progress, 0...100; many drivers leave it at 0
+    var message = ""        // what the driver last said, e.g. "The printer is offline."
+    var document = ""       // the file name the job was sent with
+
+    /// The number at the end of the id, which is what cancel and hold take.
+    var number: String { String(id.split(separator: "-").last ?? "") }
+    var isHeld: Bool { state.contains("held") }
+    var isProcessing: Bool { state.hasPrefix("processing") }
+    /// A fraction when the driver reports how far the job is, nil when it does not.
+    var fraction: Double? { (isProcessing && progress > 0) ? min(Double(progress) / 100, 1) : nil }
+}
+
+/// Reads and controls single jobs in the Mac's print queue (cupsd, local only).
+enum JobControl {
+    /// An ipptool request that asks for one job's attributes. Written to a temp file once.
+    private static let requestFile: String? = {
+        let text = """
+        {
+            NAME "job"
+            OPERATION Get-Job-Attributes
+            GROUP operation-attributes-tag
+            ATTR charset attributes-charset utf-8
+            ATTR language attributes-natural-language en
+            ATTR uri job-uri $uri
+            STATUS successful-ok
+        }
+        """
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("P900Print", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("get-job.test")
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { return nil }
+        return url.path
+    }()
+
+    /// Fills in state, progress and the driver's message for a job.
+    static func details(_ job: QueuedJob) -> QueuedJob {
+        var j = job
+        guard let file = requestFile, !j.number.isEmpty,
+              let out = InkReader.shell("/usr/bin/ipptool", ["-tv", "ipp://localhost/jobs/\(j.number)", file]) else { return j }
+        for raw in out.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard let r = line.range(of: " = ") else { continue }
+            let value = String(line[r.upperBound...])
+            if line.hasPrefix("job-state ") { j.state = value }
+            else if line.hasPrefix("job-state-reasons ") { j.reasons = value }
+            else if line.hasPrefix("job-media-progress ") { j.progress = Int(value) ?? 0 }
+            else if line.hasPrefix("job-printer-state-message ") { j.message = value }
+            else if line.hasPrefix("document-name-supplied ") { j.document = value }
+        }
+        return j
+    }
+
+    static func cancel(_ job: QueuedJob) { _ = InkReader.shell("/usr/bin/cancel", [job.id]) }
+    static func hold(_ job: QueuedJob) { _ = InkReader.shell("/usr/bin/lp", ["-i", job.id, "-H", "hold"]) }
+    static func release(_ job: QueuedJob) { _ = InkReader.shell("/usr/bin/lp", ["-i", job.id, "-H", "resume"]) }
+    /// Starts a paused queue again. macOS pauses a queue by itself after some printer errors.
+    static func resume(queue: String) { _ = InkReader.shell("/usr/sbin/cupsenable", [queue]) }
 }
 
 /// Watches the Mac's print queue (cupsd, local only). It never talks to the printer over USB.
@@ -16,6 +76,8 @@ final class PrinterMonitor: ObservableObject {
     @Published var phase: PrinterPhase = .unknown
     @Published var jobs: [QueuedJob] = []
     @Published var detail = ""
+    /// True when the queue itself is paused (as opposed to the printer being switched off or unplugged).
+    @Published var queuePaused = false
     private var busy = false
 
     private static let dateFormat: DateFormatter = {
@@ -42,6 +104,8 @@ final class PrinterMonitor: ObservableObject {
                                       created: Self.dateFormat.date(from: dateText)))
             }
 
+            jobs = jobs.map { JobControl.details($0) }
+
             var phase: PrinterPhase
             var detail = ""
             if pOut.isEmpty {
@@ -63,6 +127,7 @@ final class PrinterMonitor: ObservableObject {
                 self?.phase = phase
                 self?.jobs = jobs
                 self?.detail = detail
+                self?.queuePaused = low.contains("paused") || low.contains("disabled")
                 self?.busy = false
             }
         }
@@ -107,6 +172,11 @@ struct StatusPill: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            Button { s.queueWindowRequest += 1 } label: {
+                Image(systemName: "list.bullet.rectangle")
+            }
+            .buttonStyle(.plain)
+            .help("Show the print queue (Cmd-J)")
             Circle().fill(color).frame(width: 8, height: 8)
             Text(label).foregroundStyle(mon.phase == .offline ? s.palette.accent : Color.primary)
             if let j = mon.jobs.first {
