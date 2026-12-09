@@ -7,21 +7,59 @@ fit in margins / full bleed / custom size, rendering intent, black point compens
 Fixed on purpose: Max Quality, SuperPhoto 5760 dpi, High Speed, Finest Detail, driver color management Off.
 The app does the color conversion itself (Little CMS), the same way Photoshop Manages Colors does.
 
-## Build and install
+## Install on a new Mac
 
-    cd Print-Studio
+There is no ready-made download. You build the app once on your own Mac, which takes a few minutes.
+
+### What you need
+
+- macOS 13 (Ventura) or newer.
+- Xcode, free from the Mac App Store. Open it once after installing so it can finish setting up. On recent
+  versions of macOS the Command Line Tools on their own are not enough, because SwiftUI needs a plugin that only
+  ships with the full Xcode.
+- An Epson SC-P900 added with Epson's own driver (see below). The app is built for this printer only.
+- ICC profiles for the papers you print on (see below). The paper list is built from the profiles it finds.
+- Photoshop is optional.
+
+### 1. Install the Epson driver and add the printer
+
+1. Download and install the SC-P900 printer driver for macOS from Epson's support site.
+2. In System Settings > Printers & Scanners, add the printer. Under Use, pick "EPSON SC-P900 Series", not AirPrint
+   or Secure AirPrint. The app sends Epson's own print settings, and the AirPrint driver does not understand them.
+3. The app prints to the queue named EPSON_SC_P900_Series. If yours has another name, it uses the first queue with
+   "P900" in its name, and you can also type the queue name under Advanced > Print queue in the app.
+
+### 2. Install paper profiles
+
+The app looks for printer profiles in these folders:
+
+- /Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2010HK2.profiles/Contents/Resources (Epson's own papers,
+  installed with the driver)
+- /Library/ColorSync/Profiles
+- ~/Library/ColorSync/Profiles
+
+For third-party paper (Canson, Hahnemühle, Moab, Red River and so on), download the SC-P900 profile from the paper
+maker's website and copy the .icc or .icm file into ~/Library/ColorSync/Profiles. Restart the app to see new papers.
+Each paper is paired with an Epson media type automatically. Check the pairing with the Edit… button next to the paper menu, where you
+can also hide papers you never use.
+
+### 3. Build and install the app
+
+Download the code (Code > Download ZIP on GitHub, then unzip it, or `git clone` it), open Terminal in that folder
+and run:
+
     ./build.sh --open
 
-Installs to ~/Applications/Kalina Print Studio.app.
+If Terminal says "permission denied", run `chmod +x build.sh` first. The first build takes a minute or two.
+The app is installed to ~/Applications/Kalina Print Studio.app (the Applications folder inside your home folder)
+and opens when the build finishes. Run the same command again after you download a newer version.
 
-## From Photoshop
+Because you built it on your own Mac, macOS does not show the "unidentified developer" warning.
 
-1. Photoshop: File > Scripts > Browse... and pick Photoshop/SendToP900Print.jsx (or copy it into
-   Photoshop's Presets/Scripts folder so it shows up in File > Scripts, then give it a shortcut under
-   Edit > Keyboard Shortcuts).
-2. Run it. It saves a flattened copy of the open document (profile embedded) and opens Kalina Print Studio.
+### 4. Try it without paper
 
-You can also drop a TIFF/JPEG/PNG on the window or press Cmd-O.
+Open a photo with Cmd-O and press "Preview PDF". It shows exactly what would be sent to the printer, and nothing
+is printed.
 
 ## Layout options
 
