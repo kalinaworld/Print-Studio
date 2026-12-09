@@ -1,12 +1,13 @@
 # Kalina Print Studio: setup for a new Mac
 
-A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900.
+A small Mac app that replaces Photoshop's print dialog for the Epson Stylus Photo R3000.
+This is a port of Noah Kalina's SC-P900 app (github.com/kalinaworld/Print-Studio).
 It is source code, so you build it once on your own Mac. That takes a few minutes.
 
 ## Requirements
 - macOS 13 or newer
 - Xcode command line tools. Run `xcode-select --install` in Terminal if you don't have them.
-- An Epson SC-P900 set up as a printer on your Mac
+- An Epson Stylus Photo R3000 set up as a printer on your Mac, with Epson's own driver
 - ICC profiles for your papers in `~/Library/ColorSync/Profiles` (the paper list is built from what is there)
 
 ## Build and install
@@ -21,8 +22,8 @@ File > Scripts > Browse... and pick `Photoshop/SendToP900Print.jsx`. It sends a 
 document to the app. You can also drag a TIFF/JPEG/PNG onto the app window.
 
 ## Things you will probably want to change
-- Printer: built for the SC-P900. Any other printer needs real code changes.
-- Defaults: sheet size, theme (red "Safelight"), top-feeder only, and the app name are the original author's choices.
+- Printer: built for the R3000. Any other printer needs real code changes.
+- Defaults: sheet size, theme (red "Safelight") and the app name are the original author's choices.
 - Papers: only profiles you actually have installed will show up.
 
 ## Easiest way: let Claude do it

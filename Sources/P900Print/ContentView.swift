@@ -402,9 +402,14 @@ struct ControlsPane: View {
                         Button("Edit…") { showPapers = true }
                     }
                     if let p = s.selectedPaper {
-                        Text("Printer media: \(P900.mediaName(p.mediaCode))")
+                        Text("Printer media: \(Printer.mediaSummary(p.mediaCode))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        if Printer.media(p.mediaCode)?.frontOnly == true && !s.selectedSheet.frontFeed {
+                            Text("This media type only feeds from the front, which takes 8.5 × 11 and larger. Pick a larger sheet.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
                     }
                 }
 
@@ -414,7 +419,6 @@ struct ControlsPane: View {
                             Text(sh.label).tag(sh.id)
                         }
                     }
-                    .pickerStyle(.segmented)
                     .labelsHidden()
                     Picker("", selection: $s.orientation) {
                         ForEach(PaperOrientation.allCases) { o in
@@ -641,7 +645,7 @@ struct ControlsPane: View {
                         Button(role: .destructive) { s.cancelAllJobs() } label: {
                             Text("Cancel all jobs").frame(maxWidth: .infinity)
                         }
-                        .help("Clears every job from the P900 print queue")
+                        .help("Clears every job from the R3000 print queue")
                     }
                     .controlSize(.large)
                     Picker("", selection: $s.printQuality) {
@@ -651,22 +655,16 @@ struct ControlsPane: View {
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
-                    Text("\(s.printQuality.note) · driver color management off.")
+                    Text("\(s.printQuality.note(forMedia: s.selectedPaper?.mediaCode ?? "")) · driver color management off.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
                 DisclosureGroup("Extras (this paper)") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Toggle("Black Enhance Overcoat", isOn: Binding(get: { s.flag(\.overcoat) },
-                                                                      set: { s.setFlag(\.overcoat, $0) }))
-                        Toggle("Gloss Smoothing", isOn: Binding(get: { s.flag(\.glossSmooth) },
-                                                               set: { s.setFlag(\.glossSmooth, $0) }))
-                        Toggle("Bottom edge quality priority", isOn: Binding(get: { s.flag(\.bottomEdge) },
-                                                                            set: { s.setFlag(\.bottomEdge, $0) }))
                         Toggle("High speed (prints both directions)", isOn: Binding(get: { s.flag(\.highSpeed, default: true) },
                                                                                    set: { s.setFlag(\.highSpeed, $0) }))
-                        Text("These change how much ink goes down, so a custom profile may match a little less closely. Off by default.")
+                        Text("On by default. Off prints in one direction only, which is slower and can be a touch sharper.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -913,7 +911,7 @@ struct PapersSheet: View {
                     Text(p.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Picker("", selection: Binding(get: { p.mediaCode }, set: { s.setMedia(p.id, $0) })) {
-                        ForEach(P900.mediaTypes) { m in
+                        ForEach(Printer.mediaTypes) { m in
                             Text(m.name).tag(m.code)
                         }
                     }

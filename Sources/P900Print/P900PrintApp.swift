@@ -11,6 +11,16 @@ struct P900PrintApp: App {
         if CommandLine.arguments.contains("--selftest") {
             exit(SelfTest.run(args: CommandLine.arguments))
         }
+        // Prints the ink levels the app reads for a queue, e.g. --ink EPSON_Epson_Stylus_Photo_R3000. Never opens a window.
+        if let i = CommandLine.arguments.firstIndex(of: "--ink") {
+            let wanted = CommandLine.arguments.count > i + 1 ? CommandLine.arguments[i + 1] : Printer.defaultQueue
+            guard let queue = Spooler.resolveQueue(wanted), let r = InkReader.read(queue: queue) else {
+                print("No ink reading for \(wanted)."); exit(1)
+            }
+            print("queue: \(queue)  state: \(r.state)  reasons: \(r.reasons)")
+            for (name, level) in zip(Ink.names, r.levels) { print("\(name): \(level < 0 ? "unknown" : "\(level)%")") }
+            exit(0)
+        }
     }
 
     var body: some Scene {

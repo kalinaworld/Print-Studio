@@ -38,7 +38,7 @@ struct StatsView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("EPSON SC-P900").font(.title2.weight(.semibold))
+                Text("EPSON Stylus Photo R3000").font(.title2.weight(.semibold))
                 HStack(spacing: 6) {
                     Text(mon.phase == .printing ? "Printer is printing" : "Printer is \(stats.reading?.state ?? "unknown")")
                         .font(.callout).foregroundStyle(.secondary)
@@ -220,7 +220,7 @@ struct StatsView: View {
             }
             let all = stats.records.sorted { $0.date > $1.date }
             if all.isEmpty {
-                Text("Every print you send from this app is saved here with a copy of the file, a thumbnail and the settings you used. The copies live in Pictures, in a folder called P900 Print History.")
+                Text("Every print you send from this app is saved here with a copy of the file, a thumbnail and the settings you used. The copies live in Pictures, in a folder called R3000 Print History.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

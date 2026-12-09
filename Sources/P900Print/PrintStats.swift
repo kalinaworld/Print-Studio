@@ -6,23 +6,29 @@ import ImageIO
 // MARK: - Ink constants
 
 enum Ink {
-    static let names = ["Matte Black", "Photo Black", "Gray", "Light Gray", "Cyan",
-                        "Vivid Magenta", "Light Cyan", "Vivid Light Magenta", "Yellow", "Violet"]
+    /// The R3000's nine UltraChrome K3 Vivid Magenta cartridges. The two blacks stay first:
+    /// the usage figures rely on channel 0 being Matte Black and channel 1 Photo Black.
+    static let names = ["Matte Black", "Photo Black", "Light Black", "Light Light Black", "Cyan",
+                        "Vivid Magenta", "Light Cyan", "Vivid Light Magenta", "Yellow"]
     static let rgb: [(Double, Double, Double)] = [
         (0.20, 0.20, 0.20), (0.0, 0.0, 0.0), (0.60, 0.60, 0.60), (0.75, 0.75, 0.75),
         (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-        (1.0, 0.95, 0.0), (0.18, 0.19, 0.57),
+        (1.0, 0.95, 0.0),
     ]
-    /// Brighter versions of the swatches for drawing on the dark UI (the two blacks and Violet vanish otherwise).
+    /// Brighter versions of the swatches for drawing on the dark UI (the two blacks vanish otherwise).
     static let display: [(Double, Double, Double)] = [
         (0.42, 0.44, 0.47), (0.13, 0.13, 0.14), (0.60, 0.60, 0.60), (0.78, 0.78, 0.78),
         (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-        (1.0, 0.95, 0.0), (0.32, 0.34, 0.85),
+        (1.0, 0.95, 0.0),
     ]
-    /// The P900 prints with Matte Black on matte papers and Photo Black on glossy ones.
-    static let matteCodes: Set<String> = ["183", "53", "88", "17", "181", "14", "2", "155"]
+    /// Which channel a cartridge name from the print queue belongs to ("LightLightBlack", "Vivid Magenta"...).
+    static func index(forMarker name: String) -> Int? {
+        let key = name.lowercased().filter { $0.isLetter }
+        return names.firstIndex { $0.lowercased().filter { $0.isLetter } == key }
+    }
+    /// The R3000 has one black channel and swaps between Matte Black and Photo Black by media type.
     static func blackInk(forMedia code: String) -> String {
-        matteCodes.contains(code) ? "Matte Black" : "Photo Black"
+        (Printer.media(code)?.matteBlack ?? false) ? "Matte Black" : "Photo Black"
     }
     static let sqInPer13x19: Double = 13 * 19
 }
@@ -90,23 +96,13 @@ enum InkReader {
         return String(data: data, encoding: .utf8)
     }
 
-    private static var cachedURI: String?
-
-    /// The printer's own IPP endpoint reports real ink levels, unlike the print queue.
-    /// Prefers the address the CUPS queue already uses (works for ethernet queues set up with an
-    /// ipp:// address), then falls back to finding the printer on the network with Bonjour.
-    private static func discoverURI(queue: String) -> String? {
+    /// The address of the printer itself, but only when the print queue already talks IPP to it.
+    /// (No searching the network: the nearest Epson that answers may be a different printer.)
+    private static func printerURI(queue: String) -> String? {
         if let v = shell("/usr/bin/lpstat", ["-v", queue]),
            let r = v.range(of: ": ") {
             let uri = v[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
             if uri.hasPrefix("ipp://") || uri.hasPrefix("ipps://") { return uri }
-        }
-        for pattern in ["EPSON*", "EPSON"] {
-            guard let out = shell("/usr/bin/ippfind", ["-T", "4", "-n", pattern]) else { continue }
-            let found = out.components(separatedBy: "\n")
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .first { $0.hasPrefix("ipp") }
-            if let f = found { return f }
         }
         return nil
     }
@@ -115,8 +111,11 @@ enum InkReader {
         shell("/usr/bin/ipptool", ["-tv", uri, "/usr/share/cups/ipptool/get-printer-attributes.test"])
     }
 
-    private static func parse(_ out: String) -> InkReading? {
-        var levels = [Int](repeating: -1, count: Ink.names.count)
+    /// Reads marker-levels, matched to cartridges by marker-names. The R3000 lists its cartridges
+    /// Yellow first and Matte Black last, which is not the order the app shows them in.
+    static func parse(_ out: String) -> InkReading? {
+        var nums: [Int] = []
+        var markers: [String] = []
         var state = "unknown"
         var reasons = ""
         for raw in out.components(separatedBy: "\n") {
@@ -124,8 +123,9 @@ enum InkReader {
             guard let r = line.range(of: " = ") else { continue }
             let value = String(line[r.upperBound...])
             if line.hasPrefix("marker-levels ") {
-                let nums = value.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-                for (i, n) in nums.enumerated() where i < levels.count { levels[i] = n }
+                nums = value.split(separator: ",").map { Int($0.trimmingCharacters(in: .whitespaces)) ?? -1 }
+            } else if line.hasPrefix("marker-names ") {
+                markers = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             } else if line.hasPrefix("printer-state ") {
                 state = value
             } else if line.hasPrefix("printer-state-reasons ") {
@@ -133,27 +133,20 @@ enum InkReader {
             }
         }
         if state == "unknown" && reasons.isEmpty { return nil }
+        var levels = [Int](repeating: -1, count: Ink.names.count)
+        if markers.count == nums.count {
+            for (name, n) in zip(markers, nums) {
+                if let i = Ink.index(forMarker: name) { levels[i] = n }
+            }
+        }
         return InkReading(levels: levels, state: state, reasons: reasons)
     }
 
-    /// Reads supply levels straight from the printer, falling back to the CUPS queue.
+    /// Reads supply levels. Epson's driver keeps the print queue's levels up to date over USB and its
+    /// own network link, so the queue is the main source; an IPP queue is asked directly first.
     static func read(queue: String) -> InkReading? {
-        // 1. The printer's own IPP endpoint (real levels)
-        var uri = cachedURI
-        var out: String? = uri.flatMap { ask($0) }
-        if out == nil || parse(out!) == nil {
-            uri = discoverURI(queue: queue)
-            cachedURI = uri
-            out = uri.flatMap { ask($0) }
-        }
-        if let o = out, let r = parse(o), r.hasLevels { return r }
-
-        // 2. The print queue (usually reports -1 for every cartridge)
-        if let o = shell("/usr/bin/ipptool",
-                         ["-tv", "ipp://localhost/printers/\(queue)",
-                          "/usr/share/cups/ipptool/get-printer-attributes.test"]) {
-            return parse(o)
-        }
+        if let uri = printerURI(queue: queue), let o = ask(uri), let r = parse(o), r.hasLevels { return r }
+        if let o = ask("ipp://localhost/printers/\(queue)") { return parse(o) }
         return nil
     }
 }
@@ -280,7 +273,7 @@ final class PrintStats: ObservableObject {
     // MARK: Recording
 
     static let historyRoot: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Pictures/P900 Print History", isDirectory: true)
+        .appendingPathComponent("Pictures/R3000 Print History", isDirectory: true)
 
     func openHistoryFolder() {
         try? FileManager.default.createDirectory(at: Self.historyRoot, withIntermediateDirectories: true)

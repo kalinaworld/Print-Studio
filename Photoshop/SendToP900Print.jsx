@@ -1,6 +1,6 @@
 #target photoshop
-// Send to P900 Print
-// Saves a flattened copy of the open document (profile embedded) into the P900 Print inbox,
+// Send to Print Studio (Epson Stylus Photo R3000)
+// Saves a flattened copy of the open document (profile embedded) into the Print Studio inbox,
 // and opens Kalina Print Studio (opened first, so it appears at once; it loads the photo when the save finishes). The document itself is not changed.
 
 (function () {

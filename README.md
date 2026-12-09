@@ -1,10 +1,13 @@
 # Kalina Print Studio
 
-A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900.
+A small Mac app that replaces Photoshop's print dialog for the Epson Stylus Photo R3000.
 Only the controls you use: paper (profile + media type paired), sheet size, orientation,
 fit in margins / full bleed / custom size, rendering intent, black point compensation, copies.
 
-Fixed on purpose: Max Quality, SuperPhoto 5760 dpi, High Speed, Finest Detail, driver color management Off.
+This is a port of Noah Kalina's [Print Studio](https://github.com/kalinaworld/Print-Studio), which is built
+for the Epson SC-P900. See "What is different on the R3000" below.
+
+Fixed on purpose: SuperPhoto 5760 dpi (or Photo 1440), High Speed, driver color management Off.
 The app does the color conversion itself (Little CMS), the same way Photoshop Manages Colors does.
 
 ## Install on a new Mac
@@ -16,31 +19,48 @@ There is no ready-made download. You build the app once on your own Mac, which t
 - macOS 13 (Ventura) or newer.
 - Apple's Command Line Tools. Run `xcode-select --install` in Terminal and follow the prompt. The full Xcode
   works too but is not needed.
-- An Epson SC-P900 added with Epson's own driver (see below). The app is built for this printer only.
+- An Epson Stylus Photo R3000 added with Epson's own driver (see below). The app is built for this printer only.
 - ICC profiles for the papers you print on (see below). The paper list is built from the profiles it finds.
 - Photoshop is optional.
 
 ### 1. Install the Epson driver and add the printer
 
-1. Download and install the SC-P900 printer driver for macOS from Epson's support site.
-2. In System Settings > Printers & Scanners, add the printer. Under Use, pick "EPSON SC-P900 Series", not AirPrint
-   or Secure AirPrint. The app sends Epson's own print settings, and the AirPrint driver does not understand them.
-3. The app prints to the queue named EPSON_SC_P900_Series. If yours has another name, it uses the first queue with
-   "P900" in its name, and you can also type the queue name under Advanced > Print queue in the app.
+1. Download and install the Stylus Photo R3000 printer driver for macOS from Epson's support site.
+2. In System Settings > Printers & Scanners, add the printer. Under Use, pick "EPSON SP R3000 Series", not AirPrint.
+   The app sends Epson's own print settings, and a generic driver does not understand them.
+3. The app prints to the queue named EPSON_Epson_Stylus_Photo_R3000. If yours has another name, it uses the first
+   queue with "R3000" in its name. If you have more than one R3000 queue (USB and network, say), type the one you
+   want under Advanced > Print queue in the app.
 
 ### 2. Install paper profiles
 
 The app looks for printer profiles in these folders:
 
-- /Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2010HK2.profiles/Contents/Resources (Epson's own papers,
+- /Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/SPR3000_A.profiles/Contents/Resources (Epson's own papers,
   installed with the driver)
 - /Library/ColorSync/Profiles
 - ~/Library/ColorSync/Profiles
 
-For third-party paper (Canson, Hahnemühle, Moab, Red River and so on), download the SC-P900 profile from the paper
+For third-party paper (Canson, Hahnemühle, Moab, Red River and so on), download the R3000 profile from the paper
 maker's website and copy the .icc or .icm file into ~/Library/ColorSync/Profiles. Restart the app to see new papers.
-Each paper is paired with an Epson media type automatically. Check the pairing with the Edit… button next to the paper menu, where you
-can also hide papers you never use.
+Each paper is paired with an Epson media type automatically. Check the pairing with the Edit… button next to the
+paper menu, where you can also hide papers you never use. Profiles without "3000" in the file name start hidden,
+because the ColorSync folders also hold profiles for other printers.
+
+## What is different on the R3000
+
+- The media type decides more than ink density. Each media type prints with one black ink (Matte Black or Photo
+  Black), and the printer swaps and purges ink when that changes. The line under the paper menu shows which black
+  a paper will use.
+- Fine art media (Velvet Fine Art, UltraSmooth, Watercolor, Hot Press, Cold Press, Exhibition Canvas Matte) only
+  feeds from the front fine art path. The app picks that path for you. It takes 8.5 × 11 and larger sheets only.
+- Sheets: 4 × 6, 5 × 7, 8 × 10, 8.5 × 11, A4, 11 × 14, A3 and 13 × 19. No roll paper and no CD printing.
+- Watercolor Paper and Presentation Paper Matte print at one resolution only, so Max and High Quality are the
+  same for them.
+- The P900's Black Enhance Overcoat, Gloss Smoothing, Finest Detail and Bottom Edge options do not exist on the
+  R3000 and are gone.
+- The pairings for third-party papers were carried over from the P900 version and have not been checked against
+  each maker's R3000 instructions. Check them before a first print.
 
 ### 3. Build and install the app
 
@@ -105,7 +125,7 @@ The gamut overlay works on top of the soft proof.
 
     python3 check_color_pipeline.py
 
-Pushes a patch chart through the same print filters a real job uses, writes the result to a file instead of
+Pushes a patch chart through the same macOS print filters a real job uses, writes the result to a file instead of
 the printer, and compares the colors. Uses no ink or paper. Report goes to color-check.txt.
 
 ## Test without wasting paper
@@ -129,7 +149,7 @@ To put out a new version:
 
 - Sources/P900Print: the app (SwiftUI)
 - Sources/CLcms2: Little CMS (MIT license) plus a small shim
-- EPSON_SC_P900_Series.ppd: reference dump from the installed Epson driver
+- EPSON_Stylus_Photo_R3000.ppd: reference dump from the installed Epson driver
 
 ## Support
 
@@ -138,4 +158,4 @@ Print Studio is free. If you enjoy it, consider collecting a print from [shop.no
 ## License
 
 MIT, see [LICENSE](LICENSE). Little CMS in Sources/CLcms2 keeps its own MIT license (LICENSE-lcms2.txt), and
-EPSON_SC_P900_Series.ppd is Epson's file, included for reference only.
+EPSON_Stylus_Photo_R3000.ppd is Epson's file, included for reference only.

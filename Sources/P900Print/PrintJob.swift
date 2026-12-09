@@ -5,9 +5,21 @@ import CoreGraphics
 enum PrintQuality: String, CaseIterable {
     case high, max
     var label: String { self == .max ? "Max Quality" : "High Quality" }
-    var prtMode: String { self == .max ? "4" : "3" }
-    var qual: String { self == .max ? "52" : "36" }
-    var note: String { self == .max ? "5760 dpi · best for final prints" : "1440 dpi · fast, still photo quality" }
+    /// EPIJ_Qual for this quality on the given media. Most media take SuperPhoto 5760 (52) and Photo 1440 (36);
+    /// Watercolor and Presentation Paper Matte only take one resolution, so both settings send the same code.
+    func qual(forMedia code: String) -> String {
+        let m = Printer.media(code)
+        return self == .max ? (m?.qualMax ?? "52") : (m?.qualHigh ?? "36")
+    }
+    /// What this quality means on the given media, for the line under the quality buttons.
+    func note(forMedia code: String) -> String {
+        switch qual(forMedia: code) {
+        case "52": return "5760 dpi · best for final prints"
+        case "36": return self == .max ? "1440 dpi · the only resolution this media type takes"
+                                       : "1440 dpi · fast, still photo quality"
+        default: return "1440 dpi SuperFine · the only resolution this media type takes"
+        }
+    }
 }
 
 struct PrintJob {
@@ -21,10 +33,6 @@ struct PrintJob {
     let tagWithPaperProfile: Bool
     let queue: String
     let copies: Int
-    let frontFeed: Bool
-    let overcoat: Bool
-    let glossSmooth: Bool
-    let bottomEdge: Bool
     let highSpeed: Bool
     let quality: PrintQuality
     let tone: Tone
@@ -34,13 +42,13 @@ struct PrintJob {
         var lines: [String] = []
 
         let aspect = Double(pixels.width / max(pixels.height, 1))
-        let wantW = Int((layout.rect.width / 72 * P900.targetPPI).rounded())
+        let wantW = Int((layout.rect.width / 72 * Printer.targetPPI).rounded())
         let tw = max(16, min(Int(pixels.width), wantW))
         let th = max(16, Int((Double(tw) / aspect).rounded()))
         if tw < wantW {
-            lines.append("Source is smaller than \(Int(P900.targetPPI)) ppi at this size, left at native resolution.")
+            lines.append("Source is smaller than \(Int(Printer.targetPPI)) ppi at this size, left at native resolution.")
         } else {
-            lines.append("Resampled to \(tw) x \(th) px (\(Int(P900.targetPPI)) ppi).")
+            lines.append("Resampled to \(tw) x \(th) px (\(Int(Printer.targetPPI)) ppi).")
         }
 
         let converted = try ColorPipeline.convert(url: imageURL,
@@ -68,8 +76,7 @@ struct PrintJob {
 
         let result = try Spooler.submit(pdf: pdf, queue: queue, sheet: sheet, bleed: layout.bleed,
                                         mediaCode: paper.mediaCode, copies: copies,
-                                        frontFeed: frontFeed, overcoat: overcoat,
-                                        glossSmooth: glossSmooth, bottomEdge: bottomEdge, highSpeed: highSpeed,
+                                        highSpeed: highSpeed,
                                         quality: quality, title: imageURL.displayName)
         lines.append(result)
         return lines.joined(separator: "\n")
@@ -139,7 +146,7 @@ enum Spooler {
     }
 
     /// Finds the CUPS queue to print to. If the saved name no longer exists (for example after the
-    /// printer was re-added over the network), falls back to the first queue with "P900" in its name.
+    /// printer was re-added over the network), falls back to the first queue with "R3000" in its name.
     static func resolveQueue(_ preferred: String) -> String? {
         let out = InkReader.shell("/usr/bin/lpstat", ["-p"]) ?? ""
         var names: [String] = []
@@ -148,42 +155,50 @@ enum Spooler {
             if parts.count >= 2, parts[0] == "printer" { names.append(String(parts[1])) }
         }
         if names.contains(preferred) { return preferred }
-        return names.first { $0.lowercased().contains("p900") }
+        return names.first { n in Printer.queueHints.contains(where: { n.lowercased().contains($0) }) }
     }
 
-    /// Sends the PDF to CUPS with the P900 driver options baked in.
-    static func submit(pdf: URL, queue: String, sheet: SheetSize, bleed: Bool,
-                       mediaCode: String, copies: Int,
-                       frontFeed: Bool, overcoat: Bool, glossSmooth: Bool, bottomEdge: Bool, highSpeed: Bool,
-                       quality: PrintQuality = .max, title: String) throws -> String {
-        // Front - Thick is the front feed path for thick fine art paper (Epson: paper over 0.5 mm).
+    /// The driver options for a job: (PPD keyword, value) pairs in the order they are sent.
+    /// Throws when the paper and sheet cannot go together on the R3000.
+    static func options(sheet: SheetSize, bleed: Bool, mediaCode: String,
+                        highSpeed: Bool, quality: PrintQuality) throws -> [(String, String)] {
+        let media = Printer.media(mediaCode)
+        // Fine art media is refused on the rear sheet feeder, so the media type picks the feed path.
+        let front = media?.frontOnly ?? false
+        if front && !sheet.frontFeed {
+            throw PipelineError.failed("\(media?.name ?? "This paper") has to go through the front fine art feed, and the R3000 only takes 8.5 × 11 and larger sheets there. Pick a larger sheet, or pair this paper with another media type (Edit… next to the paper menu).")
+        }
         let pageSize: String
         let source: String
-        if frontFeed {
+        if front {
             pageSize = sheet.ppdName + (bleed ? ".SheetNMgnRet" : ".SheetMax")
-            source = bleed ? "41" : "31"   // 41 = Front - Thick, Borderless Retain Size; 31 = Front - Thick
+            source = bleed ? "41" : "31"   // 41 = Front - FineArt, Borderless (Retain Size); 31 = Front - FineArt
         } else {
             pageSize = bleed ? sheet.ppdName + ".4SideNMgnRet" : sheet.ppdName
-            source = bleed ? "40" : "2"    // 40 = Sheet, Borderless Retain Size; 2 = Sheet
+            source = bleed ? "40" : "2"    // 40 = Sheet Feeder, Borderless (Retain Size); 2 = Sheet Feeder
         }
-        var options: [(String, String)] = [
+        return [
             ("PageSize", pageSize),
             ("EPIJ_Size", sheet.epijSize),
             ("EPIJ_PSrc", source),
+            ("EPIJ_MdGropID", mediaCode),        // the print dialog sends the media type under both keys
             ("EPIJ_Medi", mediaCode),
-            ("EPIJ_Ink_", "1"),                  // EPSON PrecisionDot
+            ("EPIJ_MeInSeNm", (media?.matteBlack ?? false) ? "2" : "1"),   // black ink: 2 = Matte Black, 1 = Photo Black
+            ("EPIJ_Ink_", "1"),                  // AccuPhoto HD2 (color)
             ("EPIJ_Mode", "3"),                  // Advanced
             ("EPIJ_CMat", "3"),                  // Off (No Color Management)
-            ("EPIJ_PrntMode", quality.prtMode),  // Max Quality = 4, High Quality = 3
-            ("EPIJ_Qual", quality.qual),          // SuperPhoto 5760 dpi = 52, Photo 1440 dpi = 36
+            ("EPIJ_Qual", quality.qual(forMedia: mediaCode)),   // SuperPhoto 5760 dpi = 52, Photo 1440 dpi = 36
             ("EPIJ_Bi_D", highSpeed ? "1" : "0"), // High Speed (bidirectional)
-            ("EPIJ_FDet", "1"),                  // Finest Detail on
             ("print-scaling", "none"),
         ]
+    }
 
-        if overcoat { options.append(("EPIJ_OvCt", "1")) }       // Black Enhance Overcoat
-        if glossSmooth { options.append(("EPIJ_AnGl", "1")) }    // Gloss Smoothing
-        if bottomEdge { options.append(("EPIJ_BEQP", "1")) }     // Bottom Edge Print Quality Priority
+    /// Sends the PDF to CUPS with the R3000 driver options baked in.
+    static func submit(pdf: URL, queue: String, sheet: SheetSize, bleed: Bool,
+                       mediaCode: String, copies: Int, highSpeed: Bool,
+                       quality: PrintQuality = .max, title: String) throws -> String {
+        let options = try Spooler.options(sheet: sheet, bleed: bleed, mediaCode: mediaCode,
+                                          highSpeed: highSpeed, quality: quality)
 
         var args = ["-d", queue, "-n", String(max(1, copies)), "-t", title]
         for (k, v) in options {

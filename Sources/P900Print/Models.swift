@@ -1,38 +1,67 @@
 import Foundation
 import CoreGraphics
 
-// MARK: - Epson P900 driver constants (taken from the installed PPD)
+// MARK: - Epson Stylus Photo R3000 driver constants
+// Codes come from the installed PPD (EPSON SP R3000 Series, version 12.62). The rules about which
+// media goes with which feed path, black ink and resolution come from the driver's own constraint
+// table (InkjetPrinter2/Machine/EP10P0801A.data/Contents/Resources/PDEData.dat).
 
 struct MediaType: Identifiable, Hashable {
     let code: String
     let name: String
+    /// The driver allows exactly one black ink per media type: Matte Black or Photo Black.
+    var matteBlack: Bool = false
+    /// Fine art media is refused on the rear sheet feeder and has to go through the front fine art path.
+    var frontOnly: Bool = false
+    /// EPIJ_Qual for the app's Max Quality and High Quality. Most media take SuperPhoto 5760 (52) and
+    /// Photo 1440 (36); a few only take one resolution.
+    var qualMax: String = "52"
+    var qualHigh: String = "36"
     var id: String { code }
 }
 
-enum P900 {
-    static let defaultQueue = "EPSON_SC_P900_Series"
+enum Printer {
+    static let modelName = "Epson Stylus Photo R3000"
+    static let defaultQueue = "EPSON_Epson_Stylus_Photo_R3000"
+    /// A queue name containing any of these is taken to be the R3000.
+    static let queueHints = ["r3000"]
 
-    /// EPIJ_Medi codes from the P900 PPD.
+    /// EPIJ_Medi codes from the R3000 PPD.
     static let mediaTypes: [MediaType] = [
-        MediaType(code: "183", name: "Fine Art Matte"),
         MediaType(code: "27", name: "Ultra Premium Photo Paper Luster"),
-        MediaType(code: "157", name: "Baryta"),
         MediaType(code: "13", name: "Premium Photo Paper Glossy"),
-        MediaType(code: "15", name: "Premium Photo Paper Semigloss"),
-        MediaType(code: "145", name: "Photo Paper Glossy"),
-        MediaType(code: "53", name: "Velvet Fine Art Paper"),
-        MediaType(code: "88", name: "UltraSmooth Fine Art Paper"),
-        MediaType(code: "17", name: "Watercolor Paper Radiant White"),
-        MediaType(code: "181", name: "Washi"),
-        MediaType(code: "14", name: "Ultra Premium Presentation Paper Matte"),
-        MediaType(code: "2", name: "Presentation Paper Matte"),
-        MediaType(code: "153", name: "Canvas Satin"),
-        MediaType(code: "155", name: "Canvas Matte"),
-        MediaType(code: "106", name: "Proofing Paper White Semimatte"),
+        MediaType(code: "15", name: "Premium Photo Paper Semi-Gloss"),
+        MediaType(code: "97", name: "Photo Paper Glossy"),
+        MediaType(code: "1900", name: "Exhibition Fiber Paper"),
+        MediaType(code: "14", name: "Ultra Premium Presentation Matte", matteBlack: true),
+        MediaType(code: "12", name: "Premium Presentation Paper Matte", matteBlack: true),
+        MediaType(code: "2", name: "Presentation Paper Matte", matteBlack: true, qualMax: "35", qualHigh: "35"),
+        MediaType(code: "46", name: "Double-Sided Matte Paper", matteBlack: true),
+        MediaType(code: "53", name: "Velvet Fine Art Paper", matteBlack: true, frontOnly: true),
+        MediaType(code: "88", name: "UltraSmooth Fine Art Paper", matteBlack: true, frontOnly: true),
+        MediaType(code: "17", name: "Watercolor Paper - Radiant White", matteBlack: true, frontOnly: true,
+                  qualMax: "36", qualHigh: "36"),
+        MediaType(code: "1904", name: "Hot Press Bright", matteBlack: true, frontOnly: true),
+        MediaType(code: "1905", name: "Hot Press Natural", matteBlack: true, frontOnly: true),
+        MediaType(code: "1902", name: "Cold Press Bright", matteBlack: true, frontOnly: true),
+        MediaType(code: "1903", name: "Cold Press Natural", matteBlack: true, frontOnly: true),
+        MediaType(code: "1901", name: "Exhibition Canvas Gloss"),
+        MediaType(code: "1907", name: "Exhibition Canvas Satin"),
+        MediaType(code: "1906", name: "Exhibition Canvas Matte", matteBlack: true, frontOnly: true),
     ]
 
+    static func media(_ code: String) -> MediaType? {
+        mediaTypes.first(where: { $0.code == code })
+    }
+
     static func mediaName(_ code: String) -> String {
-        mediaTypes.first(where: { $0.code == code })?.name ?? "Media \(code)"
+        media(code)?.name ?? "Media \(code)"
+    }
+
+    /// What the driver will do with this media type, for the line under the paper menu.
+    static func mediaSummary(_ code: String) -> String {
+        guard let m = media(code) else { return "Media \(code)" }
+        return m.name + (m.matteBlack ? " · Matte Black" : " · Photo Black") + (m.frontOnly ? " · front fine art feed" : "")
     }
 
     /// Pixels per inch the image is resampled to before color conversion.
@@ -48,24 +77,32 @@ struct SheetSize: Identifiable {
     let epijSize: String    // EPIJ_Size value
     let paperW: Double      // points, portrait
     let paperH: Double
-    let margin: Double      // driver margin on every side, points
+    /// The "Borderless (Retain Size)" page for this sheet, from the PPD. On the R3000 the overshoot
+    /// is different for every sheet and not the same in both directions, so it is stored, not computed.
+    let bleedW: Double
+    let bleedH: Double
+    /// True when the PPD has a "Front - FineArt" page for this sheet. Small sheets do not.
+    var frontFeed: Bool = false
+    var margin: Double = 9  // driver margin on every side, points (ImageableArea in the PPD)
     var markScale: Double = 1   // crop mark size relative to the standard marks; smaller sheets get smaller marks
-
-    /// "Borderless, Retain Size" pages are 14 pt larger than the paper on every side.
-    static let bleedExtra: Double = 14
-
-    var bleedW: Double { paperW + 2 * SheetSize.bleedExtra }
-    var bleedH: Double { paperH + 2 * SheetSize.bleedExtra }
 
     static let all: [SheetSize] = [
         SheetSize(id: "4x6", label: "4 × 6", ppdName: "EPKG", epijSize: "74",
-                  paperW: 288, paperH: 432, margin: 8.4, markScale: 0.5),
+                  paperW: 288, paperH: 432, bleedW: 302.4, bleedH: 443.0, markScale: 0.5),
+        SheetSize(id: "5x7", label: "5 × 7", ppdName: "EPPhotoPaper2L", epijSize: "76",
+                  paperW: 360, paperH: 504.4, bleedW: 374.4, bleedH: 524.2, markScale: 0.5),
+        SheetSize(id: "8x10", label: "8 × 10", ppdName: "EP8x10in", epijSize: "29",
+                  paperW: 576, paperH: 720, bleedW: 590.4, bleedH: 739.8, markScale: 0.75),
         SheetSize(id: "letter", label: "8.5 × 11", ppdName: "Letter", epijSize: "4",
-                  paperW: 612, paperH: 792, margin: 8.4, markScale: 0.75),
+                  paperW: 612, paperH: 792, bleedW: 626.4, bleedH: 811.8, frontFeed: true, markScale: 0.75),
+        SheetSize(id: "a4", label: "A4", ppdName: "A4", epijSize: "1",
+                  paperW: 595.2, paperH: 841.8, bleedW: 609.6, bleedH: 861.6, frontFeed: true, markScale: 0.75),
+        SheetSize(id: "11x14", label: "11 × 14", ppdName: "EP11x14", epijSize: "77",
+                  paperW: 792, paperH: 1008, bleedW: 811.6, bleedH: 1029.2, frontFeed: true),
+        SheetSize(id: "a3", label: "A3", ppdName: "A3", epijSize: "0",
+                  paperW: 841.8, paperH: 1190.4, bleedW: 861.4, bleedH: 1211.6, frontFeed: true),
         SheetSize(id: "13x19", label: "13 × 19", ppdName: "EP13x19", epijSize: "10",
-                  paperW: 932.6, paperH: 1369.2, margin: 8.4),
-        SheetSize(id: "17x22", label: "17 × 22", ppdName: "EPUS_C", epijSize: "37",
-                  paperW: 1224, paperH: 1584, margin: 8.4),
+                  paperW: 932.4, paperH: 1369.0, bleedW: 952.0, bleedH: 1390.2, frontFeed: true),
     ]
 }
 
@@ -365,29 +402,18 @@ struct PaperPreset: Identifiable, Hashable {
 struct PaperOverride: Codable {
     var mediaCode: String?
     var hidden: Bool?
-    var frontFeed: Bool?     // feed through the front "Thick" path instead of the top sheet feeder
-    var overcoat: Bool?      // Black Enhance Overcoat
-    var glossSmooth: Bool?   // Gloss Smoothing
-    var bottomEdge: Bool?    // Bottom Edge Print Quality Priority
     var highSpeed: Bool?     // bidirectional printing (driver default in this app: on)
 }
 
 enum PaperCatalog {
     static func displayName(for file: String) -> String {
         let base = (file as NSString).deletingPathExtension
-        let known: [String: String] = [
-            "cifa_p900_baryta2_310_p_bk": "Canson Baryta II",
-            "cifa_p900_ragphot310_m_bk": "Canson Rag Photographique",
-            "Hannemuele_PhotoRag": "Hahnemühle Photo Rag",
-        ]
-        if let k = known[base] { return k }
-        let epsonPrefix = "Epson_SC-P900_700_"
-        if base.hasPrefix(epsonPrefix) {
-            return "Epson " + splitCamel(String(base.dropFirst(epsonPrefix.count)))
-        }
-        if base.hasPrefix("RR ") {
-            let rest = String(base.dropFirst(3)).replacingOccurrences(of: " EpP900", with: "")
-            return "Red River " + rest
+        // Epson's own R3000 profiles: "SPR3000 Premium Luster" (installed with the driver) and
+        // "Epson_SPR3000_Hot_Press_Bright_v1" (the Signature Worthy / Legacy downloads).
+        for prefix in ["Epson_SPR3000_", "EPSON_SPR3000_", "SPR3000 Epson ", "SPR3000 "] where base.hasPrefix(prefix) {
+            var rest = String(base.dropFirst(prefix.count)).replacingOccurrences(of: "_", with: " ")
+            if rest.hasSuffix(" v1") { rest = String(rest.dropLast(3)) }
+            return "Epson " + rest
         }
         return base.replacingOccurrences(of: "_", with: " ")
     }
@@ -395,11 +421,7 @@ enum PaperCatalog {
     /// Print history stores the paper name, so records saved under an older, longer name
     /// are renamed on load. That keeps one paper from being counted as two.
     static func currentName(_ saved: String) -> String {
-        let renamed = [
-            "Canson Baryta II 310 (Cifa)": "Canson Baryta II",
-            "Canson Rag Photographique 310 (Cifa)": "Canson Rag Photographique",
-        ]
-        return renamed[saved] ?? saved
+        saved
     }
 
     static func splitCamel(_ s: String) -> String {
@@ -413,38 +435,60 @@ enum PaperCatalog {
         return out
     }
 
-    /// First guess at the Epson media type for a profile. Editable in the app.
-    /// Uses the paper maker's published SC-P900 setting when there is one, and a guess by paper type otherwise.
+    /// First guess at the Epson media type for a profile. Editable in the app (Edit… next to the paper menu).
+    /// Epson's own R3000 profiles are matched by name. Other makers go through makerMedia, then a guess
+    /// by paper type. Worth checking, because on the R3000 the media type also decides the black ink
+    /// and whether the sheet has to go through the front fine art feed.
     static func guessMedia(for file: String) -> String {
+        let n = file.lowercased().filter { $0.isLetter || $0.isNumber }
+        func has(_ k: String) -> Bool { n.contains(k) }
+
+        // Epson's own papers.
+        if has("hotpressbright") { return "1904" }
+        if has("hotpressnatural") { return "1905" }
+        if has("coldpressbright") { return "1902" }
+        if has("coldpressnatural") { return "1903" }
+        if has("exhibitionfiber") { return "1900" }
+        if has("exhibitioncanvasmatte") || has("canvasmatte") { return "1906" }
+        if has("exhibitioncanvasgloss") || has("canvasgloss") { return "1901" }
+        if has("exhibitioncanvassatin") || has("canvassatin") { return "1907" }
+        if has("velvet") { return "53" }
+        if has("ultrasmooth") { return "88" }
+        if has("watercolor") { return "17" }
+        if has("doublesidedmatte") { return "46" }
+        if has("ultrapremiumpresentation") || has("archivalmatte") || has("enhancedmatte") { return "14" }
+        if has("mattepaperhw") || has("matteheavy") || has("premiumpresentation") { return "12" }
+        if has("photoqltyijp") || has("photoqualityinkjet") || has("presentationpapermatte") { return "2" }
+        if has("premiumluster") || has("luster") || has("lustre") { return "27" }
+        if has("premiumsemigloss") || has("semigloss") { return "15" }
+        if has("premiumglossy") || has("pppglossy") { return "13" }
+        if has("photopaperglossy") { return "97" }
+
         if let m = makerMedia(for: file) { return m }
-        let n = file.lowercased()
-        if n.contains("baryta") { return "157" }
-        if n.contains("luster") || n.contains("lustre") { return "27" }
-        if n.contains("canvassatin") { return "153" }
-        if n.contains("canvasmatte") { return "155" }
-        if n.contains("washi") { return "181" }
-        if n.contains("watercolor") { return "17" }
-        if n.contains("velvet") { return "53" }
-        if n.contains("ultrasmooth") { return "88" }
-        if n.contains("proofing") { return "106" }
-        if n.contains("presentationpapermatte") { return "14" }
-        if n.contains("premiumphotopapersemi") { return "15" }
-        if n.contains("premiumphotopaperglossy") { return "13" }
-        if n.contains("photopaperglossy") { return "145" }
-        if n.contains("palo duro") || n.contains("aurora") { return "183" }
-        if n.contains("satin") { return "15" }
-        if n.contains("gloss") { return "13" }
-        if n.contains("standard") { return "13" }
-        return "183"
+
+        // Everything else, by paper type. Baryta, platine and metallic papers are Photo Black papers
+        // with no media type of their own on the R3000, so they go to the closest photo paper.
+        if has("baryta") || has("platine") || (has("fibre") && has("pk")) { return "27" }
+        if has("metallic") && has("gloss") { return "13" }
+        if has("pearl") || has("satin") || has("silk") { return "15" }
+        if has("gloss") { return "13" }
+        if has("canvas") { return "1906" }
+        if has("etching") || has("rag") || has("fibre") || has("cotton") { return "53" }
+        if has("matteblk") || has("mk") || has("matte") { return "14" }
+        return "27"
     }
 
-    /// The media type the paper maker publishes for the SC-P900/P700, or nil when the maker publishes none.
-    /// Sources: Moab's media setting in the profile file name, Canson's ICC page, Hahnemühle's P700/P900
-    /// printer-settings sheets and Red River's P700/P900 profile page (checked December 2026).
+    /// A media type for third-party papers, by maker, or nil when the file name is not recognised.
+    /// NOT CHECKED FOR THE R3000: the pairings below are the ones the makers publish for the SC-P900/P700
+    /// (Moab's media setting in the profile file name, Canson's ICC page, Hahnemühle's printer-settings
+    /// sheets, Red River's profile page), mapped onto the nearest R3000 media type. Each maker's R3000
+    /// instructions (usually a PDF that comes with the profile) are the authority; fix a wrong pairing
+    /// with the Edit… button next to the paper menu.
     /// Table from codyo32's Windows port (codyo32/Print-Studio-Windows, Papers.cs MediaFor).
     static func makerMedia(for file: String) -> String? {
-        let glossy = "13", semigloss = "15", luster = "27", velvet = "53", baryta = "157"
-        let presMatte = "14", watercolor = "17", canvasMatte = "155"
+        // R3000 codes. The R3000 has no Baryta media type, so baryta papers use Luster here.
+        let glossy = "13", semigloss = "15", luster = "27", velvet = "53", baryta = "27"
+        let presMatte = "14", watercolor = "17", canvasMatte = "1906"
         let base = (file as NSString).deletingPathExtension
 
         func match(_ pattern: String, _ s: String) -> NSTextCheckingResult? {
@@ -480,7 +524,7 @@ enum PaperCatalog {
             }
         }
 
-        // Hahnemühle: on the P900 every matte (MK) paper is Velvet Fine Art, every glossy (PK) paper Baryta.
+        // Hahnemühle: matte (MK) papers as Velvet Fine Art, glossy (PK) papers as Luster.
         // Monet and Leonardo are not on Hahnemühle's sheet.
         if match("^HFA", base) != nil, match("Monet|Leonardo", base) == nil {
             if match("_PK_", base) != nil { return baryta }
@@ -507,9 +551,12 @@ enum PaperCatalog {
         return nil
     }
 
+    /// Profiles that are hidden until you tick them in the paper list: anything not made for the R3000
+    /// (the ColorSync folders also hold profiles for other printers), plain paper and canvas.
     static func guessHidden(for file: String) -> Bool {
         let n = file.lowercased()
-        return n.contains("canvas") || n.contains("washi") || n.contains("proofing") || n.contains("_standard")
+        if !n.contains("3000") { return true }
+        return n.contains("canvas") || n.contains("standard") || n.contains("plain")
     }
 
     static func build(overrides: [String: PaperOverride]) -> [PaperPreset] {
@@ -537,7 +584,8 @@ enum ProfileScanner {
         [
             URL(fileURLWithPath: "/Library/ColorSync/Profiles"),
             FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/ColorSync/Profiles"),
-            URL(fileURLWithPath: "/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2010HK2.profiles/Contents/Resources"),
+            // Epson's own R3000 papers, installed with the driver.
+            URL(fileURLWithPath: "/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/SPR3000_A.profiles/Contents/Resources"),
         ]
     }
 

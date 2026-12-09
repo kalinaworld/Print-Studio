@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Paper-free color check for P900 Print.
+Paper-free color check for Print Studio (Epson Stylus Photo R3000).
 
 Renders a patch chart through the app's real color pipeline, pushes the resulting PDF through the
 same macOS/Epson print filters a real job uses, but writes the result to a file instead of the printer.
@@ -9,6 +9,7 @@ Then it reads the patch colors back out and compares them with what the app conv
 Run:  python3 check_color_pipeline.py [paper-profile-file-name]
 Uses no ink and no paper. Writes color-check.txt next to this script.
 """
+import glob
 import json
 import os
 import struct
@@ -17,17 +18,15 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.expanduser("~/Applications/Kalina Print Studio.app/Contents/MacOS/P900Print")
-SYSTEM_PPD = "/etc/cups/ppd/EPSON_SC_P900_Series.ppd"
-LOCAL_PPD = os.path.join(HERE, "EPSON_SC_P900_Series.ppd")
+# The PPD of an installed R3000 queue (whatever it is called), or the reference copy in this folder.
+SYSTEM_PPDS = sorted(p for p in glob.glob("/etc/cups/ppd/*.ppd") if "r3000" in os.path.basename(p).lower())
+LOCAL_PPD = os.path.join(HERE, "EPSON_Stylus_Photo_R3000.ppd")
 OUT = os.path.join(HERE, "selftest")
 REPORT = os.path.join(HERE, "color-check.txt")
-PAPER = sys.argv[1] if len(sys.argv) > 1 else "cifa_p900_ragphot310_m_bk.icc"
+PAPER = sys.argv[1] if len(sys.argv) > 1 else "SPR3000 Premium Luster.icc"
 
-# The same driver options the app sends with a real job (Letter, sheet, Fine Art Matte, color management off).
-JOB_OPTIONS = [
-    "PageSize=Letter", "EPIJ_Size=4", "EPIJ_PSrc=2", "EPIJ_Medi=183", "EPIJ_Ink_=1",
-    "EPIJ_Mode=3", "EPIJ_CMat=3", "EPIJ_PrntMode=4", "EPIJ_Qual=52", "EPIJ_Bi_D=1", "EPIJ_FDet=1",
-]
+# The driver options come from the app itself (expected.json), so they are the ones a real job carries.
+JOB_OPTIONS = []
 
 lines = []
 
@@ -60,7 +59,7 @@ def load_raster(path):
         "bpc": u32(hdr, 384, big), "bpp": u32(hdr, 388, big), "bpl": u32(hdr, 392, big),
         "order": u32(hdr, 396, big), "cspace": u32(hdr, 400, big),
         "hres": u32(hdr, 276, big), "vres": u32(hdr, 280, big),
-        "sync": sync.decode("latin1"), "compressed": compressed,
+        "sync": sync.decode("latin1"), "compressed": compressed, "big": big,
     }
     return data, 4 + hsize, info
 
@@ -162,7 +161,9 @@ def run_variant(label, pdf, expected, ppd):
     for p in expected["patches"]:
         tx, ty = targets[p["name"]]
         row = rows_data[ty]
-        got = [row[tx * px + i * step] for i in range(3)]
+        # 16-bit samples: compare the high byte, which comes second in a little-endian stream.
+        hi = 0 if (step == 1 or info["big"]) else 1
+        got = [row[tx * px + i * step + hi] for i in range(3)]
         diff = max(abs(a - b) for a, b in zip(got, p["expected"]))
         worst = max(worst, diff)
         say("%-8s %-16s %-16s %-16s %d" % (p["name"], tuple(p["src"]), tuple(p["expected"]), tuple(got), diff))
@@ -182,10 +183,15 @@ def main():
         return
     with open(os.path.join(OUT, "expected.json")) as fh:
         expected = json.load(fh)
+    JOB_OPTIONS[:] = expected["options"]
+    say("printer media: %s" % expected.get("media", "?"))
+    say("driver options: " + " ".join(JOB_OPTIONS))
     for n in expected.get("notes", []):
         say("note: " + n)
 
-    ppd = SYSTEM_PPD if os.access(SYSTEM_PPD, os.R_OK) else LOCAL_PPD
+    readable = [p for p in SYSTEM_PPDS if os.access(p, os.R_OK)]
+    ppd = readable[0] if readable else LOCAL_PPD
+    say("driver PPD: %s" % ppd)
     results = {}
     for label, name in (("tagged", expected["pdfs"]["tagged"]), ("device", expected["pdfs"]["device"])):
         say()
