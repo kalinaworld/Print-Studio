@@ -75,6 +75,19 @@ the printer, and compares the colors. Uses no ink or paper. Report goes to color
 
 "Preview PDF" renders exactly what would be sent and opens it in Preview. Nothing is printed.
 
+## Version numbers
+
+The About box shows "Version 0.2 (57)". The first number is the version, the one in parentheses is the build.
+
+- Build: set by build.sh to the number of commits, so it goes up on its own with every change.
+- Version: set by hand in Info.plist (`CFBundleShortVersionString`). Change it when you announce something new.
+
+To put out a new version:
+
+1. Change `CFBundleShortVersionString` in Info.plist (for example 0.1 to 0.2) and commit it to main.
+2. On GitHub, open Releases > Draft a new release, create the tag `v0.2` on main, and write a few lines on
+   what changed. People who fork or download the app can then tell which version they have.
+
 ## Files
 
 - Sources/P900Print: the app (SwiftUI)

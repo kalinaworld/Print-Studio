@@ -17,9 +17,16 @@ rm -rf "$APP" "$OLD_APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/P900Print"
 cp Info.plist "$APP/Contents/Info.plist"
+# The version (0.1, 0.2...) is set by hand in Info.plist. The build number is the commit count,
+# so it goes up with every change. A copy without git history (a downloaded zip) keeps the number in Info.plist.
+if BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null)"; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"
+fi
+VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
+BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")"
 cp AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --deep --sign - "$APP"
 
 echo ""
-echo "Installed: $APP"
+echo "Installed: $APP (version $VERSION, build $BUILD)"
 if [ "${1:-}" = "--open" ]; then open "$APP"; fi
