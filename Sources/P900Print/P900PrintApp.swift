@@ -19,6 +19,12 @@ struct P900PrintApp: App {
                 .environmentObject(state)
         }
         .commands {
+            CommandGroup(replacing: .appInfo) {
+                Button("About Kalina Print Studio") { Support.showAbout() }
+            }
+            CommandGroup(replacing: .help) {
+                Button("Support Print Studio…") { NSWorkspace.shared.open(Support.shopURL) }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Print") { state.newPrint() }
                     .keyboardShortcut("n", modifiers: .command)
@@ -35,6 +41,26 @@ struct P900PrintApp: App {
                 .environmentObject(state)
         }
         .defaultSize(width: 780, height: 720)
+    }
+}
+
+/// Print Studio is free. A quiet pointer to the shop, only in the About box and the Help menu.
+enum Support {
+    static let shopURL = URL(string: "https://shop.noahkalina.com")!
+
+    static func showAbout() {
+        let text = NSMutableAttributedString(
+            string: "Print Studio is free. If you enjoy it, consider collecting a print from ",
+            attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
+        text.append(NSAttributedString(string: "shop.noahkalina.com",
+                                       attributes: [.font: NSFont.systemFont(ofSize: 11), .link: shopURL]))
+        text.append(NSAttributedString(string: ".",
+                                       attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor]))
+        let center = NSMutableParagraphStyle()
+        center.alignment = .center
+        text.addAttribute(.paragraphStyle, value: center, range: NSRange(location: 0, length: text.length))
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: text])
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
 

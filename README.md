@@ -94,6 +94,10 @@ To put out a new version:
 - Sources/CLcms2: Little CMS (MIT license) plus a small shim
 - EPSON_SC_P900_Series.ppd: reference dump from the installed Epson driver
 
+## Support
+
+Print Studio is free. If you enjoy it, consider collecting a print from [shop.noahkalina.com](https://shop.noahkalina.com).
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Little CMS in Sources/CLcms2 keeps its own MIT license (LICENSE-lcms2.txt), and
