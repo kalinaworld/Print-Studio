@@ -14,9 +14,8 @@ There is no ready-made download. You build the app once on your own Mac, which t
 ### What you need
 
 - macOS 13 (Ventura) or newer.
-- Xcode, free from the Mac App Store. Open it once after installing so it can finish setting up. On recent
-  versions of macOS the Command Line Tools on their own are not enough, because SwiftUI needs a plugin that only
-  ships with the full Xcode.
+- Apple's Command Line Tools. Run `xcode-select --install` in Terminal and follow the prompt. The full Xcode
+  works too but is not needed.
 - An Epson SC-P900 added with Epson's own driver (see below). The app is built for this printer only.
 - ICC profiles for the papers you print on (see below). The paper list is built from the profiles it finds.
 - Photoshop is optional.
