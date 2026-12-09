@@ -71,6 +71,8 @@ struct PrintJob {
                                         frontFeed: frontFeed, overcoat: overcoat,
                                         glossSmooth: glossSmooth, bottomEdge: bottomEdge, highSpeed: highSpeed,
                                         quality: quality, title: imageURL.displayName)
+        // CUPS has its own copy of the file now.
+        try? FileManager.default.removeItem(at: pdf)
         lines.append(result)
         return lines.joined(separator: "\n")
     }
@@ -195,6 +197,7 @@ enum Spooler {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/lp")
         p.arguments = args
+        p.environment = InkReader.plainEnvironment
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = pipe

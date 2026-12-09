@@ -49,7 +49,14 @@ enum ColorPipeline {
                            targetW: targetW, targetH: targetH,
                            paperProfile: paperProfile, intent: intent, blackPoint: blackPoint,
                            tagWithPaperProfile: tagWithPaperProfile, tone: tone) { ctx, _ in
-            ctx.draw(full, in: CGRect(x: 0, y: 0, width: targetW, height: targetH))
+            let area = CGRect(x: 0, y: 0, width: targetW, height: targetH)
+            // A see-through image goes on paper white. Without this the empty buffer shows through,
+            // and transparent areas would print solid black.
+            if ![.none, .noneSkipLast, .noneSkipFirst].contains(full.alphaInfo) {
+                ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+                ctx.fill(area)
+            }
+            ctx.draw(full, in: area)
         }
     }
 

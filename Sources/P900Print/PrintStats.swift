@@ -76,11 +76,21 @@ struct ChannelStat: Identifiable {
 // MARK: - Reading the printer
 
 enum InkReader {
+    /// The app reads the English wording of lpstat and lp ("printer", "now printing", "request id is"),
+    /// so those tools are always run in the plain C locale, whatever language the Mac is set to.
+    static let plainEnvironment: [String: String] = {
+        var env = ProcessInfo.processInfo.environment
+        env["LC_ALL"] = "C"
+        env["LANG"] = "C"
+        return env
+    }()
+
     static func shell(_ exe: String, _ args: [String]) -> String? {
         guard FileManager.default.isExecutableFile(atPath: exe) else { return nil }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
+        p.environment = plainEnvironment
         let out = Pipe()
         p.standardOutput = out
         p.standardError = Pipe()
