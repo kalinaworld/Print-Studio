@@ -347,7 +347,7 @@ struct CornerHandle: View {
     let previewScale: CGFloat   // screen points per page point
     let maxScale: Double
 
-    @State private var startScale: Double?
+    @ViewState private var startScale: Double?
 
     var body: some View {
         Rectangle()
@@ -382,7 +382,7 @@ struct CornerHandle: View {
 
 struct ControlsPane: View {
     @EnvironmentObject var s: AppState
-    @State private var showPapers = false
+    @ViewState private var showPapers = false
 
     private let numberFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
 

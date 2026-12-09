@@ -414,7 +414,9 @@ enum PaperCatalog {
     }
 
     /// First guess at the Epson media type for a profile. Editable in the app.
+    /// Uses the paper maker's published SC-P900 setting when there is one, and a guess by paper type otherwise.
     static func guessMedia(for file: String) -> String {
+        if let m = makerMedia(for: file) { return m }
         let n = file.lowercased()
         if n.contains("baryta") { return "157" }
         if n.contains("luster") || n.contains("lustre") { return "27" }
@@ -434,6 +436,75 @@ enum PaperCatalog {
         if n.contains("gloss") { return "13" }
         if n.contains("standard") { return "13" }
         return "183"
+    }
+
+    /// The media type the paper maker publishes for the SC-P900/P700, or nil when the maker publishes none.
+    /// Sources: Moab's media setting in the profile file name, Canson's ICC page, Hahnemühle's P700/P900
+    /// printer-settings sheets and Red River's P700/P900 profile page (checked December 2026).
+    /// Table from codyo32's Windows port (codyo32/Print-Studio-Windows, Papers.cs MediaFor).
+    static func makerMedia(for file: String) -> String? {
+        let glossy = "13", semigloss = "15", luster = "27", velvet = "53", baryta = "157"
+        let presMatte = "14", watercolor = "17", canvasMatte = "155"
+        let base = (file as NSString).deletingPathExtension
+
+        func match(_ pattern: String, _ s: String) -> NSTextCheckingResult? {
+            let re = try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+            return re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s))
+        }
+        func group(_ m: NSTextCheckingResult, _ name: String, _ s: String) -> String {
+            guard let r = Range(m.range(withName: name), in: s) else { return "" }
+            return String(s[r])
+        }
+
+        // Moab: "MOAB <Paper> <Printer> <SETTING>", the last word is Moab's media setting.
+        if base.uppercased().hasPrefix("MOAB "), let m = match(#"\s(?<code>[A-Z]{2,4})$"#, base) {
+            switch group(m, "code", base).uppercased() {
+            case "WRW": return watercolor
+            case "EM", "EEM", "UPPM": return presMatte
+            case "PGP", "PPPG": return glossy
+            case "EPL": return luster
+            case "PPSG": return semigloss
+            case "VFA": return velvet
+            default: break
+            }
+        }
+
+        // Canson Infinity: cifa_<printer>_<code><weight>_<p|m>_bk
+        if let m = match(#"^cifa_[^_]+_(?<code>[a-z]+?)(?<v>2)?_?\d{3}"#, base) {
+            switch group(m, "code", base).lowercased() + group(m, "v", base) {
+            case "aqua", "edition", "ragphot", "ragphotd", "pmk", "velin": return velvet
+            case "baryta2", "lustre", "satin", "platine": return luster
+            case "gloss", "hgloss": return glossy
+            case "phdcanvas": return canvasMatte
+            default: break
+            }
+        }
+
+        // Hahnemühle: on the P900 every matte (MK) paper is Velvet Fine Art, every glossy (PK) paper Baryta.
+        // Monet and Leonardo are not on Hahnemühle's sheet.
+        if match("^HFA", base) != nil, match("Monet|Leonardo", base) == nil {
+            if match("_PK_", base) != nil { return baryta }
+            if match("_MK_", base) != nil { return velvet }
+        }
+
+        // Red River: "RR <Paper> Ep<printer> [MK|PK]", with abbreviations spelled out before matching.
+        if base.uppercased().hasPrefix("RR ") {
+            var p = String(base.dropFirst(3))
+            let words: [(String, String)] = [
+                ("Arc Pol", "Arctic Polar"), ("PaloDuro SG", "Palo Duro SoftGloss"), ("PaloDuroSat", "Palo Duro Satin"),
+                ("PolPearlMetallic", "Polar Pearl Metallic"), ("Prem Matt", "Premium Matte"),
+                ("UPGloss", "UltraPro Gloss"), ("UPSatin", "UltraPro Satin"),
+            ]
+            for (from, to) in words { p = p.replacingOccurrences(of: from, with: to) }
+            let rr = String(p.lowercased().filter { $0.isLetter || $0.isNumber })
+            func has(_ k: String) -> Bool { rr.contains(k) }
+            if has("polarmatte") || has("premiummatte") || has("riverlinen") || has("papercanvas") { return presMatte }
+            if has("aurora") { return velvet }
+            if has("arcticpolarluster") || has("bigbend") || has("paloduro") || has("polarlustermetallic")
+                || has("ultraprosatin40") { return luster }
+            if has("pecosgloss") || has("ultraprogloss") { return glossy }
+        }
+        return nil
     }
 
     static func guessHidden(for file: String) -> Bool {

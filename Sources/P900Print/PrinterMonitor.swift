@@ -74,7 +74,7 @@ struct StatusPill: View {
     @EnvironmentObject var s: AppState
     @ObservedObject var mon = PrinterMonitor.shared
     @ObservedObject var stats = PrintStats.shared
-    @State private var now = Date()
+    @ViewState private var now = Date()
 
     private var color: Color {
         switch mon.phase {

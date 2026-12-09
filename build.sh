@@ -9,8 +9,8 @@ APP="$HOME/Applications/Kalina Print Studio.app"
 OLD_APP="$HOME/Applications/P900Print.app"
 
 echo "Building (the first build compiles the color engine, give it a minute)..."
-swift build -c release --scratch-path "$SCRATCH"
-BIN="$(swift build -c release --scratch-path "$SCRATCH" --show-bin-path)/P900Print"
+swift build -c release --build-system native --scratch-path "$SCRATCH"
+BIN="$(swift build -c release --build-system native --scratch-path "$SCRATCH" --show-bin-path)/P900Print"
 
 mkdir -p "$HOME/Applications"
 rm -rf "$APP" "$OLD_APP"
