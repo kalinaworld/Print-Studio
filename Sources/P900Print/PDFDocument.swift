@@ -329,8 +329,7 @@ struct PDFPrintJob {
     private func waitForRoom(progress: (String) -> Void, shouldStop: () -> Bool) -> Bool {
         while true {
             if shouldStop() { return false }
-            let n = (InkReader.shell("/usr/bin/lpstat", ["-o", queue]) ?? "")
-                .split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
+            let n = CUPS.jobs(queue).count
             if n <= 1 { return true }
             progress("Next pages are ready; waiting for the printer (\(n) jobs in the queue)…")
             Thread.sleep(forTimeInterval: 5)

@@ -76,95 +76,46 @@ struct ChannelStat: Identifiable {
 // MARK: - Reading the printer
 
 enum InkReader {
-    /// The app reads the English wording of lpstat and lp ("printer", "now printing", "request id is"),
-    /// so those tools are always run in the plain C locale, whatever language the Mac is set to.
-    static let plainEnvironment: [String: String] = {
-        var env = ProcessInfo.processInfo.environment
-        env["LC_ALL"] = "C"
-        env["LANG"] = "C"
-        return env
-    }()
-
-    static func shell(_ exe: String, _ args: [String]) -> String? {
-        guard FileManager.default.isExecutableFile(atPath: exe) else { return nil }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: exe)
-        p.arguments = args
-        p.environment = plainEnvironment
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = Pipe()
-        do { try p.run() } catch { return nil }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return String(data: data, encoding: .utf8)
-    }
-
     private static var cachedURI: String?
+    private static let wanted = ["marker-levels", "marker-names", "printer-state", "printer-state-reasons"]
 
-    /// The printer's own IPP endpoint reports real ink levels, unlike the print queue.
-    /// Prefers the address the CUPS queue already uses (works for ethernet queues set up with an
-    /// ipp:// address), then falls back to finding the printer on the network with Bonjour.
+    /// The printer's own network address reports real ink levels, unlike the print queue.
+    /// Uses the address the print queue already has (ipp:// for an ethernet queue, or a Bonjour name).
     private static func discoverURI(queue: String) -> String? {
-        if let v = shell("/usr/bin/lpstat", ["-v", queue]),
-           let r = v.range(of: ": ") {
-            let uri = v[r.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-            if uri.hasPrefix("ipp://") || uri.hasPrefix("ipps://") { return uri }
-        }
-        for pattern in ["EPSON*", "EPSON"] {
-            guard let out = shell("/usr/bin/ippfind", ["-T", "4", "-n", pattern]) else { continue }
-            let found = out.components(separatedBy: "\n")
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .first { $0.hasPrefix("ipp") }
-            if let f = found { return f }
-        }
-        return nil
+        guard let p = CUPS.printer(queue) else { return nil }
+        return CUPS.networkURI(forDeviceURI: p.deviceURI)
     }
 
-    private static func ask(_ uri: String) -> String? {
-        shell("/usr/bin/ipptool", ["-tv", uri, "/usr/share/cups/ipptool/get-printer-attributes.test"])
-    }
-
-    private static func parse(_ out: String) -> InkReading? {
+    private static func ask(_ uri: String) -> InkReading? {
+        guard let attrs = CUPS.attributes(uri: uri, names: wanted) else { return nil }
         var levels = [Int](repeating: -1, count: Ink.names.count)
-        var state = "unknown"
-        var reasons = ""
-        for raw in out.components(separatedBy: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard let r = line.range(of: " = ") else { continue }
-            let value = String(line[r.upperBound...])
-            if line.hasPrefix("marker-levels ") {
-                let nums = value.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
-                for (i, n) in nums.enumerated() where i < levels.count { levels[i] = n }
-            } else if line.hasPrefix("printer-state ") {
-                state = value
-            } else if line.hasPrefix("printer-state-reasons ") {
-                reasons = value
-            }
+        let nums = (attrs["marker-levels"] ?? []).compactMap { Int($0) }
+        for (i, n) in nums.enumerated() where i < levels.count { levels[i] = n }
+        let stateNum = Int(attrs["printer-state"]?.first ?? "") ?? 0
+        let state: String
+        switch stateNum {
+        case 3: state = "idle"
+        case 4: state = "processing"
+        case 5: state = "stopped"
+        default: state = "unknown"
         }
+        let reasons = (attrs["printer-state-reasons"] ?? []).joined(separator: ",")
         if state == "unknown" && reasons.isEmpty { return nil }
         return InkReading(levels: levels, state: state, reasons: reasons)
     }
 
-    /// Reads supply levels straight from the printer, falling back to the CUPS queue.
+    /// Reads supply levels straight from the printer, falling back to the print queue.
     static func read(queue: String) -> InkReading? {
-        // 1. The printer's own IPP endpoint (real levels)
-        var uri = cachedURI
-        var out: String? = uri.flatMap { ask($0) }
-        if out == nil || parse(out!) == nil {
-            uri = discoverURI(queue: queue)
-            cachedURI = uri
-            out = uri.flatMap { ask($0) }
+        // 1. The printer's own network address (real levels)
+        var r: InkReading? = cachedURI.flatMap { ask($0) }
+        if r == nil {
+            cachedURI = discoverURI(queue: queue)
+            r = cachedURI.flatMap { ask($0) }
         }
-        if let o = out, let r = parse(o), r.hasLevels { return r }
+        if let r = r, r.hasLevels { return r }
 
-        // 2. The print queue (usually reports -1 for every cartridge)
-        if let o = shell("/usr/bin/ipptool",
-                         ["-tv", "ipp://localhost/printers/\(queue)",
-                          "/usr/share/cups/ipptool/get-printer-attributes.test"]) {
-            return parse(o)
-        }
-        return nil
+        // 2. The print queue on this Mac (usually reports -1 for every cartridge)
+        return ask("ipp://localhost/printers/\(queue)") ?? r
     }
 }
 
@@ -375,8 +326,7 @@ final class PrintStats: ObservableObject {
     /// Never talk to the printer directly while a job is queued or printing: a second conversation
     /// with the printer at that moment is a suspect for it dropping offline.
     private static func queueIsBusy(_ queue: String) -> Bool {
-        !(InkReader.shell("/usr/bin/lpstat", ["-o", queue]) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !CUPS.jobs(queue).isEmpty
     }
 
     func refreshInk(queue: String, retryWhenBusy: Bool = false) {

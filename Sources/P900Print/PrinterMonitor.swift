@@ -18,45 +18,30 @@ final class PrinterMonitor: ObservableObject {
     @Published var detail = ""
     private var busy = false
 
-    private static let dateFormat: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "EEE MMM d HH:mm:ss yyyy"
-        return f
-    }()
-
     func refresh(queue: String) {
         guard !busy else { return }
         busy = true
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let pOut = InkReader.shell("/usr/bin/lpstat", ["-p", queue, "-l"]) ?? ""
-            let oOut = InkReader.shell("/usr/bin/lpstat", ["-o", queue]) ?? ""
-            let low = pOut.lowercased()
-
-            var jobs: [QueuedJob] = []
-            for raw in oOut.split(separator: "\n") {
-                let parts = raw.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-                guard parts.count >= 3, parts[0].hasPrefix(queue) else { continue }
-                let dateText = parts.dropFirst(3).joined(separator: " ")
-                jobs.append(QueuedJob(id: parts[0], user: parts[1], bytes: Int(parts[2]) ?? 0,
-                                      created: Self.dateFormat.date(from: dateText)))
+            let printer = CUPS.printer(queue)
+            let jobs = CUPS.jobs(queue).map {
+                QueuedJob(id: $0.fullID, user: $0.user, bytes: $0.bytes, created: $0.created)
             }
 
             var phase: PrinterPhase
             var detail = ""
-            if pOut.isEmpty {
-                phase = .unknown
-            } else if low.contains("offline") || low.contains("disabled") || low.contains("paused") {
-                phase = .offline
-                detail = pOut.split(separator: "\n")
-                    .map { $0.trimmingCharacters(in: .whitespaces) }
-                    .first { let l = $0.lowercased(); return l.contains("offline") || l.contains("paused") || l.contains("disabled") } ?? ""
-            } else if low.contains("now printing") {
-                phase = .printing
-            } else if !jobs.isEmpty {
-                phase = .waiting
+            if let p = printer {
+                if p.isOffline {
+                    phase = .offline
+                    detail = p.problemText
+                } else if p.isPrinting {
+                    phase = .printing
+                } else if !jobs.isEmpty {
+                    phase = .waiting
+                } else {
+                    phase = .idle
+                }
             } else {
-                phase = .idle
+                phase = .unknown
             }
 
             DispatchQueue.main.async {

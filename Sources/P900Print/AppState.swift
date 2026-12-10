@@ -1052,8 +1052,7 @@ final class AppState: ObservableObject {
         let q = queue
         let allowedUntil = allowCancelUntil
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let status = (InkReader.shell("/usr/bin/lpstat", ["-p", q]) ?? "").lowercased()
-            if status.contains("now printing") && Date() >= allowedUntil {
+            if CUPS.printer(q)?.isPrinting == true && Date() >= allowedUntil {
                 DispatchQueue.main.async {
                     self?.isBusy = false
                     self?.allowCancelUntil = Date().addingTimeInterval(20)
@@ -1061,14 +1060,11 @@ final class AppState: ObservableObject {
                 }
                 return
             }
-            // lpstat -o lines start with the job ID, e.g. "EPSON_SC_P900_Series-12 noah 123456 ..."
-            let queued = (InkReader.shell("/usr/bin/lpstat", ["-o", q]) ?? "")
-                .split(separator: "\n")
-                .compactMap { $0.split(separator: " ").first.map(String.init) }
-            _ = InkReader.shell("/usr/bin/cancel", ["-a", q])
+            // Job IDs look like "EPSON_SC_P900_Series-12", the same form the history stores.
+            let queued = CUPS.jobs(q).map(\.fullID)
+            CUPS.cancelAll(q)
             Thread.sleep(forTimeInterval: 4)
-            let after = (InkReader.shell("/usr/bin/lpstat", ["-p", q]) ?? "").lowercased()
-            let wentOffline = after.contains("offline") || after.contains("disabled") || after.contains("paused")
+            let wentOffline = CUPS.printer(q)?.isOffline ?? false
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.isBusy = false
