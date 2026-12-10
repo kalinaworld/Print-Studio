@@ -31,3 +31,9 @@ idle
 processing
 stopped
 unknown
+exposure %+.1f EV
+warmth %+d
+tint %+d
+highlights %+d
+shadows %+d
+%+.1f EV

@@ -23,12 +23,21 @@ enum ColorPipeline {
                         intent: Intent,
                         blackPoint: Bool,
                         tagWithPaperProfile: Bool,
-                        tone: Tone = Tone()) throws -> (image: CGImage, notes: [String]) {
+                        tone: Tone = Tone(),
+                        raw: RawSettings = RawSettings()) throws -> (image: CGImage, notes: [String]) {
         var notes: [String] = []
 
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let full = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
-            throw PipelineError.failed(L("Could not read \(url.lastPathComponent)."))
+        let full: CGImage
+        if RawDeveloper.isRaw(url), let developed = RawDeveloper.develop(url, settings: raw) {
+            // Straight from the sensor data: 16 bits, wide gamut, so the adjustments below have it all to work with.
+            full = developed
+            notes.append(L("RAW file developed from the sensor data at 16 bits in \(RawDeveloper.spaceName)."))
+        } else {
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+                throw PipelineError.failed(L("Could not read \(url.lastPathComponent)."))
+            }
+            full = img
         }
 
         let workingCS: CGColorSpace

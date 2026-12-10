@@ -52,6 +52,7 @@ struct PrintJob {
     let extras: FinishExtras
     let quality: PrintQuality
     let tone: Tone
+    var raw = RawSettings()
 
     /// Runs the whole job. Returns a status message for the log.
     func run(dryRun: Bool) throws -> String {
@@ -73,9 +74,16 @@ struct PrintJob {
                                                   intent: intent,
                                                   blackPoint: blackPoint,
                                                   tagWithPaperProfile: tagWithPaperProfile,
-                                                  tone: tone)
+                                                  tone: tone, raw: raw)
         lines.append(contentsOf: converted.notes)
         var toneNotes: [String] = []
+        if RawDeveloper.isRaw(imageURL) {
+            if raw.exposure != 0 { toneNotes.append(String(format: LF("exposure %+.1f EV"), raw.exposure)) }
+            if raw.warmth != 0 { toneNotes.append(String(format: LF("warmth %+d"), Int(raw.warmth.rounded()))) }
+            if raw.tint != 0 { toneNotes.append(String(format: LF("tint %+d"), Int(raw.tint.rounded()))) }
+            if raw.highlights != 0 { toneNotes.append(String(format: LF("highlights %+d"), Int(raw.highlights.rounded()))) }
+            if raw.shadows != 0 { toneNotes.append(String(format: LF("shadows %+d"), Int(raw.shadows.rounded()))) }
+        }
         if tone.brightness != 0 { toneNotes.append(String(format: LF("brightness %+d"), Int(tone.brightness.rounded()))) }
         if tone.contrast != 0 { toneNotes.append(String(format: LF("contrast %+d"), Int(tone.contrast.rounded()))) }
         if tone.saturation != 0 { toneNotes.append(String(format: LF("saturation %+d"), Int(tone.saturation.rounded()))) }

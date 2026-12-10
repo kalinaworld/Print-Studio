@@ -29,6 +29,8 @@ struct PrintSession: Identifiable {
     var brightness: Double = 0
     var contrast: Double = 0
     var saturation: Double = 0
+    var raw = RawSettings()
+    var rawAsShot: Double? = nil
     var logText = ""
     var pdfPageCount = 0
     var pdfPage = 1
@@ -188,6 +190,42 @@ final class AppState: ObservableObject {
     /// Color strength for this photo, -50...50. Positive makes colors stronger.
     @Published var saturation: Double = 0 { didSet { scheduleGamutRefresh() } }
     var tone: Tone { Tone(brightness: brightness, contrast: contrast, saturation: saturation) }
+
+    /// Adjustments made in the RAW engine. Only used when the photo is a camera RAW file.
+    @Published var raw = RawSettings() { didSet { if raw != oldValue { scheduleRawRefresh() } } }
+    /// The camera's white balance in kelvin, for showing next to the Warmth slider. Nil when the photo is not a RAW.
+    @Published var rawAsShot: Double? = nil
+    var isRaw: Bool { rawAsShot != nil }
+    private var rawRefresh: DispatchWorkItem?
+    private var rawQuiet = false          // set while a photo or tab is being swapped in
+    private static let rawQueue = DispatchQueue(label: "raw-develop", qos: .userInitiated)
+
+    /// Develops the RAW again with the current settings and swaps the preview, shortly after the last slider move.
+    private func scheduleRawRefresh() {
+        guard !rawQuiet, isRaw, let url = imageURL else { return }
+        rawRefresh?.cancel()
+        let settings = raw
+        let sid = activeID
+        let work = DispatchWorkItem { [weak self] in
+            AppState.rawQueue.async {
+                guard let cg = RawDeveloper.develop(url, settings: settings, maxSide: 1800) else { return }
+                DispatchQueue.main.async {
+                    guard let self = self, self.activeID == sid, self.imageURL == url, self.raw == settings else { return }
+                    self.preview = NSImage(cgImage: cg, size: .zero)
+                }
+            }
+        }
+        rawRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: work)
+    }
+
+    /// Sidebar sections you have folded away, by name. Remembered between launches.
+    @Published var collapsedSections: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "collapsedSections") ?? ["Extras", "Advanced"]) {
+        didSet { UserDefaults.standard.set(collapsedSections.sorted(), forKey: "collapsedSections") }
+    }
+    func toggleSection(_ id: String) {
+        if collapsedSections.contains(id) { collapsedSections.remove(id) } else { collapsedSections.insert(id) }
+    }
     private var previewCache: (id: ObjectIdentifier, v: Tone, img: NSImage)?
     /// The preview with the brightness applied, for the page preview only.
     var displayPreview: NSImage? {
@@ -602,7 +640,7 @@ final class AppState: ObservableObject {
 
     func openPanel() {
         let p = NSOpenPanel()
-        var types: [UTType] = [.tiff, .png, .jpeg]
+        var types: [UTType] = [.tiff, .png, .jpeg, .rawImage]
         if pdfEnabled { types.append(.pdf) }
         p.allowedContentTypes = types
         p.canChooseDirectories = false
@@ -658,13 +696,14 @@ final class AppState: ObservableObject {
         x.customScale = customScale; x.halfSize = halfSize; x.copies = copies
         x.paperID = paperID; x.sheetID = sheetID
         x.hAlign = hAlign; x.vAlign = vAlign; x.halfPosition = halfPosition
-        x.cropMarks = cropMarks; x.brightness = brightness; x.contrast = contrast; x.saturation = saturation; x.logText = logText
+        x.cropMarks = cropMarks; x.brightness = brightness; x.contrast = contrast; x.saturation = saturation; x.raw = raw; x.rawAsShot = rawAsShot; x.logText = logText
         x.pdfPageCount = pdfPageCount; x.pdfPage = pdfPage; x.pdfRange = pdfRange
         x.pdfFilter = pdfFilter; x.pdfReverse = pdfReverse
         sessions[i] = x
     }
 
     private func restore(_ x: PrintSession) {
+        rawQuiet = true; raw = x.raw; rawAsShot = x.rawAsShot; rawQuiet = false
         imageURL = x.imageURL; preview = x.preview; pixelSize = x.pixelSize
         sourceDPI = x.sourceDPI; sourceProfileName = x.sourceProfileName; dateTaken = x.dateTaken
         mode = x.mode; orientation = x.orientation; border = x.border
@@ -700,6 +739,7 @@ final class AppState: ObservableObject {
         brightness = 0
         contrast = 0
         saturation = 0
+        rawQuiet = true; raw = RawSettings(); rawAsShot = nil; rawQuiet = false
         copies = 1
         logText = ""
         pdfPageCount = 0
@@ -780,12 +820,18 @@ final class AppState: ObservableObject {
             func num(_ key: CFString) -> Double {
                 (props[key as String] as? NSNumber)?.doubleValue ?? 0
             }
-            let w = num(kCGImagePropertyPixelWidth)
-            let h = num(kCGImagePropertyPixelHeight)
+            var w = num(kCGImagePropertyPixelWidth)
+            var h = num(kCGImagePropertyPixelHeight)
+            // A camera RAW goes through the RAW engine, for the preview as well as the print.
+            let rawSize = RawDeveloper.isRaw(url) ? RawDeveloper.size(of: url) : nil
+            if let rs = rawSize { w = Double(rs.width); h = Double(rs.height) }
+            let asShot = rawSize != nil ? RawDeveloper.asShotBalance(of: url)?.temperature : nil
             var dpi = num(kCGImagePropertyDPIWidth)
             if dpi < 1 { dpi = 300 }
-            let profile = (props[kCGImagePropertyProfileName as String] as? String) ?? L("no profile")
-            let orientation = Int(num(kCGImagePropertyOrientation))
+            let profile = rawSize != nil ? "RAW · \(RawDeveloper.spaceName)"
+                : (props[kCGImagePropertyProfileName as String] as? String) ?? L("no profile")
+            // The RAW engine turns the photo upright itself.
+            let orientation = rawSize != nil ? 1 : Int(num(kCGImagePropertyOrientation))
             let exif = (props[kCGImagePropertyExifDictionary as String] as? [String: Any]) ?? [:]
             let rawDate = (exif[kCGImagePropertyExifDateTimeOriginal as String] as? String)
                 ?? (exif[kCGImagePropertyExifDateTimeDigitized as String] as? String)
@@ -797,7 +843,8 @@ final class AppState: ObservableObject {
                 kCGImageSourceThumbnailMaxPixelSize as String: 1800,
                 kCGImageSourceShouldCacheImmediately as String: true,
             ]
-            let thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
+            let thumb = (rawSize != nil ? RawDeveloper.develop(url, maxSide: 1800) : nil)
+                ?? CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
 
             DispatchQueue.main.async {
                 guard let self = self, self.loadSeq[sid] == seq else { return }
@@ -808,6 +855,9 @@ final class AppState: ObservableObject {
                 }
                 let image: NSImage? = thumb.map { NSImage(cgImage: $0, size: .zero) }
                 var msg = L("Loaded \(url.lastPathComponent): \(Int(w)) × \(Int(h)) px, \(Int(dpi)) ppi, \(profile).")
+                if rawSize != nil {
+                    msg += L("\nRAW file: developed from the sensor data at 16 bits, and the adjustments work on that.")
+                }
                 if orientation > 1 {
                     msg += L("\nNote: the file has an EXIF rotation flag, which is not applied when printing.")
                 }
@@ -822,8 +872,12 @@ final class AppState: ObservableObject {
                     self.brightness = 0
                     self.contrast = 0
                     self.saturation = 0
+                    self.rawQuiet = true; self.raw = RawSettings(); self.rawAsShot = asShot
                     if let p = settings { self.apply(settings: p) }
+                    self.rawQuiet = false
                     if let img = image { self.preview = img }
+                    // "Print again" may have brought RAW settings with it: develop with those.
+                    if !self.raw.isNeutral { self.scheduleRawRefresh() }
                     self.logLine(msg)
                 } else if let i = self.sessions.firstIndex(where: { $0.id == sid }) {
                     // You switched tabs while this was opening: fill in the tab it was meant for.
@@ -838,6 +892,8 @@ final class AppState: ObservableObject {
                     x.brightness = 0
                     x.contrast = 0
                     x.saturation = 0
+                    x.raw = RawSettings()
+                    x.rawAsShot = asShot
                     x.preview = image
                     x.pendingApply = settings
                     x.logText = x.logText.isEmpty ? msg : x.logText + "\n" + msg
@@ -926,6 +982,8 @@ final class AppState: ObservableObject {
          "mode": mode.rawValue, "border": String(border), "customScale": String(customScale),
          "halfSize": String(halfSize),
          "brightness": String(brightness), "contrast": String(contrast), "saturation": String(saturation),
+         "rawExposure": String(raw.exposure), "rawWarmth": String(raw.warmth), "rawTint": String(raw.tint),
+         "rawHighlights": String(raw.highlights), "rawShadows": String(raw.shadows),
          "hAlign": hAlign.rawValue, "vAlign": vAlign.rawValue, "half": halfPosition.rawValue,
          "cropMarks": cropMarks ? "1" : "0", "intent": intent.rawValue,
          "blackPoint": blackPoint ? "1" : "0", "copies": String(copies),
@@ -945,6 +1003,14 @@ final class AppState: ObservableObject {
         if let v = d["brightness"], let x = Double(v) { brightness = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
         if let v = d["contrast"], let x = Double(v) { contrast = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
         if let v = d["saturation"], let x = Double(v) { saturation = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
+        func clamped(_ key: String, _ r: ClosedRange<Double>) -> Double {
+            min(max(d[key].flatMap { Double($0) } ?? 0, r.lowerBound), r.upperBound)
+        }
+        raw = RawSettings(exposure: clamped("rawExposure", RawSettings.exposureRange),
+                          warmth: clamped("rawWarmth", RawSettings.balanceRange),
+                          tint: clamped("rawTint", RawSettings.balanceRange),
+                          highlights: clamped("rawHighlights", RawSettings.highlightsRange),
+                          shadows: clamped("rawShadows", RawSettings.shadowsRange))
         if let v = d["hAlign"], let a = HAlign(rawValue: v) { hAlign = a }
         if let v = d["vAlign"], let a = VAlign(rawValue: v) { vAlign = a }
         if let v = d["half"], let a = HalfPosition(rawValue: v) { halfPosition = a }
@@ -1006,7 +1072,7 @@ final class AppState: ObservableObject {
                            // Untagged, Preview would read the printer's numbers as screen colors.
                            tagWithPaperProfile: dryRun || tagWithPaperProfile, queue: queue, copies: copies,
                            highSpeed: flag(\.highSpeed, default: true), extras: finishExtras,
-                           quality: printQuality, tone: tone)
+                           quality: printQuality, tone: tone, raw: raw)
         let settingsSnapshot = currentSettings()
         let allowedUntil = allowQueueUntil
         let q = queue

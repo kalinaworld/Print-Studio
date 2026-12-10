@@ -42,7 +42,7 @@ final class InboxWatcher {
         var newest: (url: URL, date: Date)?
         for f in files {
             let ext = f.pathExtension.lowercased()
-            guard ["tif", "tiff", "png", "jpg", "jpeg"].contains(ext) else { continue }
+            guard ["tif", "tiff", "png", "jpg", "jpeg"].contains(ext) || RawDeveloper.isRaw(f) else { continue }
             guard let d = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate else {
                 continue
             }

@@ -192,9 +192,15 @@ struct PreviewPane: View {
                             Image(systemName: "photo.on.rectangle.angled")
                                 .font(.system(size: 40))
                                 .foregroundStyle(.secondary)
-                            Text("Drop an image here, or press ⌘O")
+                            Text("Drop an image here, or click to choose one (⌘O)")
                                 .foregroundStyle(.secondary)
                         }
+                        // The whole empty area is the target, not just the icon and the words.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture { s.openPanel() }
+                        .help(L("Click to choose an image"))
+                        .accessibilityAddTraits(.isButton)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -411,7 +417,7 @@ struct ControlsPane: View {
             VStack(alignment: .leading, spacing: 14) {
                 imageInfo
 
-                section(L("Paper")) {
+                section(L("Paper"), id: "Paper") {
                     HStack {
                         Picker("", selection: $s.paperID) {
                             ForEach(s.visiblePapers) { p in
@@ -433,7 +439,7 @@ struct ControlsPane: View {
                     }
                 }
 
-                section(L("Sheet")) {
+                section(L("Sheet"), id: "Sheet") {
                     Picker("", selection: $s.sheetID) {
                         ForEach(SheetSize.all) { sh in
                             Text(sh.label).tag(sh.id)
@@ -450,7 +456,7 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section(L("Layout")) {
+                section(L("Layout"), id: "Layout") {
                     Picker("", selection: $s.mode) {
                         ForEach(LayoutMode.allCases) { m in
                             Text(m.label).tag(m)
@@ -548,7 +554,7 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section(L("Color")) {
+                section(L("Color"), id: "Color") {
                     Picker("", selection: $s.intent) {
                         ForEach(Intent.allCases) { i in
                             Text(i.label).tag(i)
@@ -579,14 +585,15 @@ struct ControlsPane: View {
                     HStack {
                         subhead(L("Adjust"))
                         Spacer()
-                        Button("Reset all") { s.brightness = 0; s.contrast = 0; s.saturation = 0 }
+                        Button("Reset all") { s.brightness = 0; s.contrast = 0; s.saturation = 0; s.raw = RawSettings() }
                             .controlSize(.small)
-                            .disabled(s.tone.isNeutral)
+                            .disabled(s.tone.isNeutral && s.raw.isNeutral)
                     }
+                    if s.isRaw { rawControls }
                     ToneSlider(title: L("Brightness"), value: $s.brightness)
                     ToneSlider(title: L("Contrast"), value: $s.contrast)
                     ToneSlider(title: L("Saturation"), value: $s.saturation)
-                    Text("Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof.")
+                    Text(s.isRaw ? L("The first five work on the RAW sensor data. Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof.") : L("Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -594,7 +601,7 @@ struct ControlsPane: View {
 
                 if s.isPDF {
                     Divider().opacity(0.6)
-                    section(L("Pages")) {
+                    section(L("Pages"), id: "Pages") {
                         HStack(spacing: 10) {
                             Button { s.goToPage(s.pdfPage - 1) } label: { Image(systemName: "chevron.left") }
                                 .disabled(s.pdfPage <= 1)
@@ -623,7 +630,7 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                DisclosureGroup("Extras (this paper)") {
+                section(L("Extras (this paper)"), id: "Extras") {
                     VStack(alignment: .leading, spacing: 8) {
                         if Printer.current.hasFinishExtras {
                             Toggle("Black Enhance Overcoat", isOn: Binding(get: { s.flag(\.overcoat) },
@@ -641,10 +648,10 @@ struct ControlsPane: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.top, 6)
                 }
 
-                DisclosureGroup("Advanced") {
+                Divider().opacity(0.6)
+                section(L("Advanced"), id: "Advanced") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Print queue")
@@ -657,7 +664,6 @@ struct ControlsPane: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.top, 6)
                 }
 
                 if let last = s.logText.components(separatedBy: "\n")
@@ -689,7 +695,7 @@ struct ControlsPane: View {
 
     /// Pinned above the scrolling settings so Print is always in reach, however short the window is.
     private var printSection: some View {
-        section(L("Print")) {
+        section(L("Print"), id: "Print") {
             if !s.isPDF {
                 Stepper("Copies: \(s.copies)", value: $s.copies, in: 1...20)
                     .padding(.bottom, 4)
@@ -801,15 +807,51 @@ struct ControlsPane: View {
         .fixedSize()
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    /// A titled block of settings. Click the title to fold it away; the choice is remembered.
+    @ViewBuilder
+    private func section<Content: View>(_ title: String, id: String, @ViewBuilder content: () -> Content) -> some View {
+        let collapsed = s.collapsedSections.contains(id)
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .tracking(1.2)
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { s.toggleSection(id) }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                        .tracking(1.2)
+                        .textCase(.uppercase)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(collapsed ? 0 : 90))
+                }
                 .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-            content()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .help(collapsed ? L("Show this section") : L("Hide this section"))
+            .accessibilityValue(collapsed ? L("Collapsed") : L("Expanded"))
+            if !collapsed { content() }
         }
+    }
+
+    /// The sliders that only a camera RAW file gets: they change how the sensor data is developed.
+    @ViewBuilder
+    private var rawControls: some View {
+        ToneSlider(title: L("Exposure"), value: $s.raw.exposure, range: RawSettings.exposureRange, step: 0.1,
+                   label: String(format: LF("%+.1f EV"), s.raw.exposure),
+                   help: L("Lighter or darker in stops, from the sensor data, so bright detail the camera kept can come back"))
+        ToneSlider(title: L("Warmth"), value: $s.raw.warmth, range: RawSettings.balanceRange,
+                   label: String(format: "%d K", Int((s.raw.temperature(asShot: s.rawAsShot ?? 5500) / 10).rounded()) * 10),
+                   help: L("White balance: right is warmer, left is cooler. It starts at the camera's own setting."))
+        ToneSlider(title: L("Tint"), value: $s.raw.tint, range: RawSettings.balanceRange,
+                   help: L("White balance: right is more magenta, left is more green"))
+        ToneSlider(title: L("Highlights"), value: $s.raw.highlights, range: RawSettings.highlightsRange,
+                   help: L("Pulls the bright areas down to bring back detail"))
+        ToneSlider(title: L("Shadows"), value: $s.raw.shadows, range: RawSettings.shadowsRange,
+                   help: L("Opens up the dark areas, or deepens them"))
+        Divider().opacity(0.4)
     }
 
     /// A label on the left and a small switch on the right.
@@ -985,13 +1027,18 @@ struct MarksShape: Shape {
 struct ToneSlider: View {
     let title: String
     @Binding var value: Double
+    var range: ClosedRange<Double> = Tone.range
+    var step: Double = 1
+    /// What to show instead of the plain signed number.
+    var label: String? = nil
+    var help: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(title)
                 Spacer()
-                Text(String(format: "%+d", Int(value.rounded())))
+                Text(label ?? String(format: "%+d", Int(value.rounded())))
                     .monospacedDigit()
                     .foregroundStyle(value == 0 ? .secondary : .primary)
                 Button { value = 0 } label: {
@@ -1001,8 +1048,9 @@ struct ToneSlider: View {
                 .disabled(value == 0)
                 .help("Reset \(title.lowercased())")
             }
-            Slider(value: $value, in: Tone.range, step: 1)
+            Slider(value: $value, in: range, step: step)
                 .controlSize(.small)
         }
+        .help(help)
     }
 }
