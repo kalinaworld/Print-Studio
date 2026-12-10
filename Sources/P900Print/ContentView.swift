@@ -62,12 +62,13 @@ struct ContentView: View {
                     }
                     .pickerStyle(.inline)
                     Divider()
+                    Toggle("Show Date Photo Taken", isOn: $s.showDateTaken)
                     Button("Show Log") { s.tab = .log }
                         .keyboardShortcut("l", modifiers: .command)
                 } label: {
                     Image(systemName: s.palette.safelight ? "moon.fill" : "sun.max")
                 }
-                .help("Theme and log")
+                .help("Theme, display and log")
             }
             ToolbarItem(placement: .primaryAction) {
                 if showStatus { StatusPill() }
@@ -723,14 +724,12 @@ struct ControlsPane: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
-                if s.imageURL != nil {
-                    dateTakenBadge
-                }
             }
             if s.imageURL != nil {
                 Text("\(Int(s.pixelSize.width)) × \(Int(s.pixelSize.height)) px · \(Int(s.sourceDPI)) ppi · \(s.sourceProfileName)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if s.showDateTaken { dateTakenLine }
             }
         }
     }
@@ -748,25 +747,20 @@ struct ControlsPane: View {
         }
     }
 
-    /// The date the photo was taken, to write on the back of the print.
-    private var dateTakenBadge: some View {
-        Group {
-            if let d = s.dateTaken {
-                Text(d.formatted(date: .abbreviated, time: .omitted))
-                    .font(.callout.weight(.semibold))
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(s.palette.tile))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(s.palette.line, lineWidth: 1))
-                    .textSelection(.enabled)
-                    .help("Photo taken \(d.formatted(date: .long, time: .shortened))")
-            } else {
-                Text("No date")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("This file has no capture date in its metadata")
-            }
+    /// The date the photo was taken, to write on the back of the print. Same style as the line above it.
+    @ViewBuilder private var dateTakenLine: some View {
+        if let d = s.dateTaken {
+            Text("Date photo taken: \(d.formatted(date: .abbreviated, time: .omitted))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .help("Photo taken \(d.formatted(date: .long, time: .shortened))")
+        } else if !s.isPDF {
+            Text("Date photo taken: not in this file")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help("This file has no capture date in its metadata")
         }
-        .fixedSize()
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

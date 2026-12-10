@@ -31,6 +31,10 @@ struct P900PrintApp: App {
                 Button("Open Image…") { state.openPanel() }
                     .keyboardShortcut("o", modifiers: .command)
             }
+            CommandGroup(after: .toolbar) {
+                Toggle("Show Date Photo Taken", isOn: Binding(get: { state.showDateTaken },
+                                                              set: { state.showDateTaken = $0 }))
+            }
             CommandGroup(replacing: .printItem) {
                 Button("Print") { state.startPrint(dryRun: false) }
                     .keyboardShortcut("p", modifiers: .command)

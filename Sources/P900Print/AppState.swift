@@ -121,6 +121,8 @@ final class AppState: ObservableObject {
     @Published var halfPosition: HalfPosition = .top { didSet { save() } }
     @Published var cropMarks: Bool = false { didSet { save() } }
     @Published var useCM: Bool = false { didSet { save() } }
+    /// Shows the capture date under the file details. Some cameras don't set it, so it can be turned off.
+    @Published var showDateTaken: Bool = true { didSet { save() } }
 
     // Color
     @Published var intent: Intent = .relative { didSet { save(); scheduleGamutRefresh() } }
@@ -210,6 +212,7 @@ final class AppState: ObservableObject {
         if d.object(forKey: "cropMarks") != nil { cropMarks = d.bool(forKey: "cropMarks") }
         if d.object(forKey: "border") != nil { border = d.double(forKey: "border") }
         if d.object(forKey: "useCM") != nil { useCM = d.bool(forKey: "useCM") }
+        if d.object(forKey: "showDateTaken") != nil { showDateTaken = d.bool(forKey: "showDateTaken") }
         if let v = d.string(forKey: "theme"), let t = ThemeChoice(rawValue: v) { themeChoice = t }
         if d.object(forKey: "blackPoint") != nil { blackPoint = d.bool(forKey: "blackPoint") }
         if d.object(forKey: "tagV2") != nil { tagWithPaperProfile = d.bool(forKey: "tagV2") }
@@ -383,6 +386,7 @@ final class AppState: ObservableObject {
         d.set(cropMarks, forKey: "cropMarks")
         d.set(border, forKey: "border")
         d.set(useCM, forKey: "useCM")
+        d.set(showDateTaken, forKey: "showDateTaken")
     }
 
     private func saveOverrides() {
