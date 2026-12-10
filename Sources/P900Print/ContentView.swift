@@ -42,6 +42,17 @@ struct ContentView: View {
             s.themeTick += 1
         }
         .onAppear { mon.refresh(queue: s.queue) }
+        .onChange(of: mon.connectionProblem) { problem in
+            if let p = problem { s.logLine(p) }
+        }
+        .alert("Check the printer", isPresented: Binding(
+            get: { s.printWarning != nil },
+            set: { if !$0 { s.printWarning = nil } })) {
+            Button("Print anyway") { s.printAnyway() }
+            Button("Cancel", role: .cancel) { s.printWarning = nil }
+        } message: {
+            Text(s.printWarning ?? "")
+        }
         .onReceive(Timer.publish(every: 3, on: .main, in: .common).autoconnect()) { _ in
             mon.refresh(queue: s.queue)
         }

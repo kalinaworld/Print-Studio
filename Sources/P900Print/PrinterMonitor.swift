@@ -16,6 +16,8 @@ final class PrinterMonitor: ObservableObject {
     @Published var phase: PrinterPhase = .unknown
     @Published var jobs: [QueuedJob] = []
     @Published var detail = ""
+    /// Set when a job has waited over a minute and the queue says it can't reach the printer.
+    @Published var connectionProblem: String?
     private var busy = false
 
     func refresh(queue: String) {
@@ -44,7 +46,15 @@ final class PrinterMonitor: ObservableObject {
                 phase = .unknown
             }
 
+            // A job that has waited over a minute: check whether CUPS is failing to reach the printer.
+            var problem: String? = nil
+            if let oldest = jobs.compactMap(\.created).min(), Date().timeIntervalSince(oldest) > 60 {
+                problem = PrinterCheck.connectionProblem(queue: queue)
+                if problem != nil { detail = "Can't reach the printer" }
+            }
+
             DispatchQueue.main.async {
+                self?.connectionProblem = problem
                 self?.phase = phase
                 self?.jobs = jobs
                 self?.detail = detail
@@ -70,7 +80,10 @@ struct StatusPill: View {
         }
     }
 
+    private var warn: Bool { mon.phase == .offline || mon.connectionProblem != nil }
+
     private var label: String {
+        if mon.connectionProblem != nil { return "Can't reach printer" }
         switch mon.phase {
         case .unknown: return "Printer status unknown"
         case .idle: return "Printer idle"
@@ -92,8 +105,8 @@ struct StatusPill: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(label).foregroundStyle(mon.phase == .offline ? s.palette.accent : Color.primary)
+            Circle().fill(warn ? s.palette.accent : color).frame(width: 8, height: 8)
+            Text(label).foregroundStyle(warn ? s.palette.accent : Color.primary)
             if let j = mon.jobs.first {
                 Text(title(j))
                     .foregroundStyle(.secondary)
@@ -111,7 +124,8 @@ struct StatusPill: View {
             }
         }
         .font(.caption)
-        .help(mon.phase == .offline ? "Check power and the network cable, or switch it off and on again." : "Printer status")
+        .help(mon.connectionProblem
+              ?? (mon.phase == .offline ? "Check power and the network cable, or switch it off and on again." : "Printer status"))
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { t in
             now = t
         }

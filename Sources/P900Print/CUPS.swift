@@ -149,6 +149,93 @@ enum CUPS {
     /// numbers included, e.g. ["marker-levels": ["80", "75", ...], "printer-state": ["3"]].
     /// A URI on localhost goes through the Mac's print system; anything else goes to the printer.
     static func attributes(uri: String, names: [String], timeoutMs: Int32 = 8000) -> [String: [String]]? {
+        request(uri: uri, names: names, timeoutMs: timeoutMs) { resp in
+            var out: [String: [String]] = [:]
+            var a: OpaquePointer? = ippFirstAttribute(resp)
+            while let attr = a {
+                if let cName = ippGetName(attr) {
+                    out[String(cString: cName)] = values(attr)
+                }
+                a = ippNextAttribute(resp)
+            }
+            return out
+        }
+    }
+
+    /// Paper the printer says is loaded, from the standard media-col-ready attribute.
+    /// Sizes are in hundredths of a millimeter, as IPP reports them. A roll has no height.
+    struct LoadedMedia {
+        var width: Int?
+        var height: Int?
+        var type: String?
+        var source: String?
+    }
+
+    /// What the printer itself reports, asked over the network with standard IPP attributes
+    /// (so it works the same for Epson, Canon and other brands).
+    struct PrinterReport {
+        var state: Int
+        var reasons: [String]
+        var message: String
+        var mediaReady: [String]      // e.g. ["na_c_17x22in"]
+        var loaded: [LoadedMedia]
+    }
+
+    /// Asks the printer at this network address for its state and loaded paper.
+    /// Returns nil when the printer does not answer within the timeout.
+    static func report(uri: String, timeoutMs: Int32 = 3000) -> PrinterReport? {
+        let names = ["printer-state", "printer-state-reasons", "printer-state-message",
+                     "media-ready", "media-col-ready"]
+        return request(uri: uri, names: names, timeoutMs: timeoutMs) { resp in
+            func strings(_ name: String) -> [String] {
+                guard let a = ippFindAttribute(resp, name, IPP_TAG_ZERO) else { return [] }
+                return values(a)
+            }
+            var loaded: [LoadedMedia] = []
+            if let col = ippFindAttribute(resp, "media-col-ready", IPP_TAG_BEGIN_COLLECTION) {
+                for i in 0..<ippGetCount(col) {
+                    guard let m = ippGetCollection(col, i) else { continue }
+                    var item = LoadedMedia()
+                    if let sizeAttr = ippFindAttribute(m, "media-size", IPP_TAG_BEGIN_COLLECTION),
+                       let size = ippGetCollection(sizeAttr, 0) {
+                        if let x = ippFindAttribute(size, "x-dimension", IPP_TAG_INTEGER) { item.width = Int(ippGetInteger(x, 0)) }
+                        if let y = ippFindAttribute(size, "y-dimension", IPP_TAG_INTEGER) { item.height = Int(ippGetInteger(y, 0)) }
+                    }
+                    if let t = ippFindAttribute(m, "media-type", IPP_TAG_ZERO) { item.type = values(t).first }
+                    if let src = ippFindAttribute(m, "media-source", IPP_TAG_ZERO) { item.source = values(src).first }
+                    loaded.append(item)
+                }
+            }
+            return PrinterReport(state: Int(strings("printer-state").first ?? "") ?? 0,
+                                 reasons: strings("printer-state-reasons"),
+                                 message: strings("printer-state-message").first ?? "",
+                                 mediaReady: strings("media-ready"),
+                                 loaded: loaded)
+        }
+    }
+
+    /// Every value of one attribute as text. Collections are skipped.
+    private static func values(_ attr: OpaquePointer) -> [String] {
+        let tag = ippGetValueTag(attr)
+        var out: [String] = []
+        for i in 0..<ippGetCount(attr) {
+            if tag == IPP_TAG_INTEGER || tag == IPP_TAG_ENUM {
+                out.append(String(ippGetInteger(attr, i)))
+            } else if tag == IPP_TAG_BOOLEAN {
+                out.append(ippGetBoolean(attr, i) != 0 ? "true" : "false")
+            } else if tag == IPP_TAG_BEGIN_COLLECTION {
+                continue
+            } else if let s = ippGetString(attr, i, nil) {
+                out.append(String(cString: s))
+            }
+        }
+        return out
+    }
+
+    /// Sends Get-Printer-Attributes and hands the response to `read`. Returns nil if the
+    /// printer can't be reached or refuses the request.
+    private static func request<T>(uri: String, names: [String], timeoutMs: Int32,
+                                   _ read: (OpaquePointer) -> T) -> T? {
         var scheme = [CChar](repeating: 0, count: 32)
         var userpass = [CChar](repeating: 0, count: 256)
         var host = [CChar](repeating: 0, count: 256)
@@ -164,7 +251,9 @@ enum CUPS {
         if !isLocal {
             let enc = String(cString: scheme) == "ipps" ? HTTP_ENCRYPTION_ALWAYS : HTTP_ENCRYPTION_IF_REQUESTED
             http = httpConnect2(hostName, port, nil, AF_UNSPEC, enc, 1, timeoutMs, nil)
-            if http == nil { return nil }
+            guard let h = http else { return nil }
+            // Without this a printer that connects but never answers would hold the request for minutes.
+            httpSetTimeout(h, Double(timeoutMs) / 1000, nil, nil)
         }
         defer { if let h = http { httpClose(h) } }
 
@@ -183,27 +272,7 @@ enum CUPS {
         defer { ippDelete(resp) }
         let status = Int(ippGetStatusCode(resp).rawValue)
         guard status >= 0 && status < 0x0400 else { return nil }
-
-        var out: [String: [String]] = [:]
-        var a: OpaquePointer? = ippFirstAttribute(resp)
-        while let attr = a {
-            if let cName = ippGetName(attr) {
-                let tag = ippGetValueTag(attr)
-                var values: [String] = []
-                for i in 0..<ippGetCount(attr) {
-                    if tag == IPP_TAG_INTEGER || tag == IPP_TAG_ENUM {
-                        values.append(String(ippGetInteger(attr, i)))
-                    } else if tag == IPP_TAG_BOOLEAN {
-                        values.append(ippGetBoolean(attr, i) != 0 ? "true" : "false")
-                    } else if let s = ippGetString(attr, i, nil) {
-                        values.append(String(cString: s))
-                    }
-                }
-                out[String(cString: cName)] = values
-            }
-            a = ippNextAttribute(resp)
-        }
-        return out
+        return read(resp)
     }
 
     // MARK: Finding the printer on the network

@@ -195,6 +195,8 @@ final class AppState: ObservableObject {
     @Published var activeID = UUID()
 
     private var allowQueueUntil = Date.distantPast
+    /// Problems the printer reported just before a print, shown as a Print anyway / Cancel question.
+    @Published var printWarning: String?
     private var allowCancelUntil = Date.distantPast
 
     private let inbox = InboxWatcher()
@@ -878,8 +880,14 @@ final class AppState: ObservableObject {
 
     // MARK: Printing
 
-    func startPrint(dryRun: Bool) {
-        if isPDF { startPDFPrint(dryRun: dryRun); return }
+    /// Sends the print the person was just warned about, without asking the printer again.
+    func printAnyway() {
+        printWarning = nil
+        startPrint(dryRun: false, skipChecks: true)
+    }
+
+    func startPrint(dryRun: Bool, skipChecks: Bool = false) {
+        if isPDF { startPDFPrint(dryRun: dryRun, skipChecks: skipChecks); return }
         guard !isBusy, let url = imageURL, let paper = selectedPaper, let lay = layout else { return }
         if !dryRun {
             guard let found = Spooler.resolveQueue(queue) else {
@@ -901,6 +909,8 @@ final class AppState: ObservableObject {
         let settingsSnapshot = currentSettings()
         let allowedUntil = allowQueueUntil
         let q = queue
+        let sheetSnapshot = selectedSheet
+        let cmSnapshot = useCM
         let previewSnapshot = preview
         let modeSnapshot = mode.rawValue
         isBusy = true
@@ -924,6 +934,18 @@ final class AppState: ObservableObject {
                         }
                         return
                     }
+                }
+            }
+            if !dryRun && !skipChecks {
+                let found = PrinterCheck.warnings(queue: q, sheet: sheetSnapshot, useCM: cmSnapshot)
+                if !found.isEmpty {
+                    DispatchQueue.main.async {
+                        self?.isBusy = false
+                        self?.sendState = .idle
+                        self?.logLine("Not sent yet. " + found.joined(separator: " "))
+                        self?.printWarning = found.joined(separator: "\n\n")
+                    }
+                    return
                 }
             }
             do {
@@ -952,7 +974,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func startPDFPrint(dryRun: Bool) {
+    private func startPDFPrint(dryRun: Bool, skipChecks: Bool) {
         guard !isBusy, let url = imageURL, let paper = selectedPaper else { return }
         let pages = selectedPages
         guard !pages.isEmpty else { logLine("No pages selected."); return }
@@ -980,6 +1002,8 @@ final class AppState: ObservableObject {
         let previewSnapshot = preview
         let modeSnapshot = mode.rawValue
         let q = queue
+        let sheetSnapshot = selectedSheet
+        let cmSnapshot = useCM
         pdfStop.set(false)
         isBusy = true
         if !dryRun { sendState = .sending }
@@ -1001,6 +1025,18 @@ final class AppState: ObservableObject {
                         }
                         return
                     }
+                }
+            }
+            if !dryRun && !skipChecks {
+                let found = PrinterCheck.warnings(queue: q, sheet: sheetSnapshot, useCM: cmSnapshot)
+                if !found.isEmpty {
+                    DispatchQueue.main.async {
+                        self?.isBusy = false
+                        self?.sendState = .idle
+                        self?.logLine("Not sent yet. " + found.joined(separator: " "))
+                        self?.printWarning = found.joined(separator: "\n\n")
+                    }
+                    return
                 }
             }
             do {
