@@ -7,20 +7,45 @@ struct P900PrintApp: App {
     @StateObject private var state = AppState.shared
 
     init() {
+        AppIdentity.adoptEarlierData()
         // Command line self test, used by check_color_pipeline.py. Never opens a window.
+        // --printer p900|r3000 picks the printer model for the command line checks below.
+        if let i = CommandLine.arguments.firstIndex(of: "--printer"), CommandLine.arguments.count > i + 1,
+           let m = PrinterModel.find(CommandLine.arguments[i + 1]) {
+            Printer.current = m
+        }
         if CommandLine.arguments.contains("--selftest") {
             exit(SelfTest.run(args: CommandLine.arguments))
+        }
+        // Prints the ink levels the app reads for a queue, e.g. --ink EPSON_Epson_Stylus_Photo_R3000. Never opens a window.
+        if let i = CommandLine.arguments.firstIndex(of: "--ink") {
+            let wanted = CommandLine.arguments.count > i + 1 ? CommandLine.arguments[i + 1] : Printer.defaultQueue
+            guard let queue = Spooler.resolveQueue(wanted), let r = InkReader.read(queue: queue) else {
+                print("No ink reading for \(wanted)."); exit(1)
+            }
+            print("queue: \(queue)  state: \(r.state)  reasons: \(r.reasons)")
+            for (name, level) in zip(Ink.names, r.levels) { print("\(name): \(level < 0 ? "unknown" : "\(level)%")") }
+            exit(0)
         }
     }
 
     var body: some Scene {
-        Window("Kalina Print Studio", id: "main") {
+        Window(Text(verbatim: AppIdentity.name), id: "main") {
             ContentView()
                 .environmentObject(state)
         }
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Kalina Print Studio") { Support.showAbout() }
+                Button("About \(AppIdentity.name)") { Support.showAbout() }
+            }
+            CommandGroup(replacing: .appSettings) {
+                SettingsMenuButton()
+            }
+            CommandGroup(after: .toolbar) {
+                Button("Show Log") { state.tab = .log }
+                    .keyboardShortcut("l", modifiers: .command)
+                Button("Show Print Queue") { state.queueWindowRequest += 1 }
+                    .keyboardShortcut("j", modifiers: .command)
             }
             CommandGroup(replacing: .help) {
                 Button("Support Print Studio…") { NSWorkspace.shared.open(Support.shopURL) }
@@ -41,6 +66,16 @@ struct P900PrintApp: App {
                 .environmentObject(state)
         }
         .defaultSize(width: 780, height: 720)
+        Window("Print Queue", id: "queue") {
+            QueueView()
+                .environmentObject(state)
+        }
+        .defaultSize(width: 620, height: 320)
+        Window("Settings", id: "settings") {
+            SettingsView()
+                .environmentObject(state)
+        }
+        .windowResizability(.contentSize)
     }
 }
 
@@ -50,7 +85,7 @@ enum Support {
 
     static func showAbout() {
         let text = NSMutableAttributedString(
-            string: "Print Studio is free. If you enjoy it, consider collecting a print from ",
+            string: L("Print Studio is free. If you enjoy it, consider collecting a print from "),
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
         text.append(NSAttributedString(string: "shop.noahkalina.com",
                                        attributes: [.font: NSFont.systemFont(ofSize: 11), .link: shopURL]))

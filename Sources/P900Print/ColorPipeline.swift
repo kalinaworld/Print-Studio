@@ -23,12 +23,21 @@ enum ColorPipeline {
                         intent: Intent,
                         blackPoint: Bool,
                         tagWithPaperProfile: Bool,
-                        tone: Tone = Tone()) throws -> (image: CGImage, notes: [String]) {
+                        tone: Tone = Tone(),
+                        raw: RawSettings = RawSettings()) throws -> (image: CGImage, notes: [String]) {
         var notes: [String] = []
 
-        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let full = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
-            throw PipelineError.failed("Could not read \(url.lastPathComponent).")
+        let full: CGImage
+        if RawDeveloper.isRaw(url), let developed = RawDeveloper.develop(url, settings: raw) {
+            // Straight from the sensor data: 16 bits, wide gamut, so the adjustments below have it all to work with.
+            full = developed
+            notes.append(L("RAW file developed from the sensor data at 16 bits in \(RawDeveloper.spaceName)."))
+        } else {
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+                throw PipelineError.failed(L("Could not read \(url.lastPathComponent)."))
+            }
+            full = img
         }
 
         let workingCS: CGColorSpace
@@ -38,11 +47,11 @@ enum ColorPipeline {
             iccData = cf as Data
         } else {
             guard let srgb = CGColorSpace(name: CGColorSpace.sRGB), let cf = srgb.copyICCData() else {
-                throw PipelineError.failed("Could not create a fallback sRGB profile.")
+                throw PipelineError.failed(L("Could not create a fallback sRGB profile."))
             }
             workingCS = srgb
             iccData = cf as Data
-            notes.append("Image has no RGB profile, treated as sRGB.")
+            notes.append(L("Image has no RGB profile, treated as sRGB."))
         }
 
         return try process(workingCS: workingCS, iccData: iccData, notes: notes,
@@ -70,7 +79,7 @@ enum ColorPipeline {
                                tagWithPaperProfile: Bool,
                                tone: Tone = Tone()) throws -> (image: CGImage, notes: [String]) {
         guard let cs = PDFPages.workingSpace, let cfData = cs.copyICCData() else {
-            throw PipelineError.failed("Could not create Adobe RGB working space.")
+            throw PipelineError.failed(L("Could not create Adobe RGB working space."))
         }
         return try process(workingCS: cs, iccData: cfData as Data, notes: [],
                            targetW: targetW, targetH: targetH,
@@ -108,10 +117,10 @@ enum ColorPipeline {
         if ctxOpt == nil {
             bits = 8
             ctxOpt = makeContext(bits: 8)
-            notes.append("16-bit working buffer was not available, used 8-bit.")
+            notes.append(L("16-bit working buffer was not available, used 8-bit."))
         }
         guard let ctx = ctxOpt, let srcPtr = ctx.data else {
-            throw PipelineError.failed("Could not allocate the image buffer (\(targetW) x \(targetH)).")
+            throw PipelineError.failed(L("Could not allocate the image buffer (\(targetW) x \(targetH))."))
         }
         ctx.interpolationQuality = .high
         draw(ctx, bits)
@@ -121,7 +130,7 @@ enum ColorPipeline {
         let srcStride = ctx.bytesPerRow
         let dstStride = targetW * 4
         guard let out = NSMutableData(length: dstStride * targetH) else {
-            throw PipelineError.failed("Could not allocate the output buffer.")
+            throw PipelineError.failed(L("Could not allocate the output buffer."))
         }
         var errBuf = [CChar](repeating: 0, count: 256)
         let errLen = errBuf.count
@@ -145,7 +154,7 @@ enum ColorPipeline {
             if let d = try? Data(contentsOf: paperProfile), let cs = CGColorSpace(iccData: d as CFData) {
                 destCS = cs
             } else {
-                notes.append("macOS would not accept the paper profile as a PDF color space, embedded as Device RGB.")
+                notes.append(L("macOS would not accept the paper profile as a PDF color space, embedded as Device RGB."))
             }
         }
 
@@ -156,7 +165,7 @@ enum ColorPipeline {
                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                   provider: provider, decode: nil,
                                   shouldInterpolate: false, intent: .defaultIntent) else {
-            throw PipelineError.failed("Could not build the converted image.")
+            throw PipelineError.failed(L("Could not build the converted image."))
         }
         return (image, notes)
     }

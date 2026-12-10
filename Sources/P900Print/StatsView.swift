@@ -38,9 +38,9 @@ struct StatsView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("EPSON SC-P900").font(.title2.weight(.semibold))
+                Text(Printer.current.name).font(.title2.weight(.semibold))
                 HStack(spacing: 6) {
-                    Text(mon.phase == .printing ? "Printer is printing" : "Printer is \(stats.reading?.state ?? "unknown")")
+                    Text(mon.phase == .printing ? L("Printer is printing") : L("Printer is \(LF(stats.reading?.state ?? "unknown"))"))
                         .font(.callout).foregroundStyle(.secondary)
                     if mon.jobs.count > 0 {
                         Text("·").font(.callout).foregroundStyle(.secondary)
@@ -50,6 +50,8 @@ struct StatsView: View {
                 }
             }
             Spacer()
+            Button("Change printer…") { s.showPrinterChooser = true }
+                .help("Print queue: \(s.queue)")
             if mon.jobs.count > 0 {
                 Button(role: .destructive) { s.cancelAllJobs() } label: {
                     Label("Clear queue", systemImage: "xmark.circle")
@@ -70,7 +72,7 @@ struct StatsView: View {
 
     private var inkSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Ink")
+            sectionTitle(L("Ink"))
             if !stats.hasAutoLevels {
                 Text("Could not read ink levels from the printer. Check that it is on and on the network, then press Refresh. You can also type levels in from System Settings > Printers & Scanners > Supply Levels with Enter levels.")
                     .font(.caption)
@@ -86,13 +88,13 @@ struct StatsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let last = stats.snapshots.last {
-                Text("Levels last changed \(last.date.formatted(date: .abbreviated, time: .shortened)) (\(last.source == "cups" ? "read from the printer" : "typed in"))")
+                Text("Levels last changed \(last.date.formatted(date: .abbreviated, time: .shortened)) (\(last.source == "cups" ? L("read from the printer") : L("typed in")))")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Text("No levels recorded yet.").font(.caption).foregroundStyle(.secondary)
             }
             // Say so when a check was skipped or failed, so old numbers don't pass as fresh.
-            if !stats.readNote.isEmpty && stats.readNote != "Levels read from the printer." {
+            if !stats.readNote.isEmpty && stats.readNote != L("Levels read from the printer.") {
                 Text(stats.readNote)
                     .font(.caption).foregroundStyle(s.palette.accent)
             }
@@ -128,16 +130,16 @@ struct StatsView: View {
     private func detail(_ r: ChannelStat) -> String {
         guard r.level != nil else { return "" }
         if r.prints > 0 {
-            let n = r.prints == 1 ? "1 print" : "\(r.prints) prints"
-            let used = r.usedPoints >= 1 ? "\(Int(r.usedPoints))% used" : "under 1% used"
+            let n = r.prints == 1 ? L("1 print") : L("\(r.prints) prints")
+            let used = r.usedPoints >= 1 ? L("\(Int(r.usedPoints))% used") : L("under 1% used")
             var t = "\(n), \(used)"
             if let left = r.sheetsLeft {
-                t += ", about \(Int(left.rounded())) 13×19 left"
+                t += L(", about \(Int(left.rounded())) 13×19 left")
             }
             return t
         }
         if let d = r.since {
-            return "tracking since \(d.formatted(date: .abbreviated, time: .omitted))"
+            return L("tracking since \(d.formatted(date: .abbreviated, time: .omitted))")
         }
         return ""
     }
@@ -146,12 +148,12 @@ struct StatsView: View {
 
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Printing")
+            sectionTitle(L("Printing"))
             HStack(spacing: 12) {
-                tile("Prints", "\(stats.totalPrints)")
-                tile("Last 30 days", "\(stats.printsLast30Days)")
-                tile("Paper used", String(format: "%.1f sq ft", stats.totalSqFt))
-                tile("Black ink switches", "\(stats.blackSwitches)")
+                tile(L("Prints"), "\(stats.totalPrints)")
+                tile(L("Last 30 days"), "\(stats.printsLast30Days)")
+                tile(L("Paper used"), String(format: LF("%.1f sq ft"), stats.totalSqFt))
+                tile(L("Black ink switches"), "\(stats.blackSwitches)")
             }
             if stats.blackSwitches > 0 {
                 Text("Going between Matte Black and Photo Black papers makes the printer swap and purge ink. Batching prints by paper type saves ink.")
@@ -174,9 +176,9 @@ struct StatsView: View {
 
     private var breakdownSection: some View {
         HStack(alignment: .top, spacing: 24) {
-            breakdown("By paper", Array(stats.counts { $0.paper }.prefix(8)))
-            breakdown("By sheet", stats.counts { sheetLabel($0.sheetID) })
-            breakdown("Black ink", stats.counts { $0.blackInk })
+            breakdown(L("By paper"), Array(stats.counts { $0.paper }.prefix(8)))
+            breakdown(L("By sheet"), stats.counts { sheetLabel($0.sheetID) })
+            breakdown(L("Black ink"), stats.counts { LF($0.blackInk) })
         }
     }
 
@@ -214,13 +216,13 @@ struct StatsView: View {
     private var historySection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                sectionTitle("Print history")
+                sectionTitle(L("Print history"))
                 Spacer()
                 Button("Open history folder") { stats.openHistoryFolder() }
             }
             let all = stats.records.sorted { $0.date > $1.date }
             if all.isEmpty {
-                Text("Every print you send from this app is saved here with a copy of the file, a thumbnail and the settings you used. The copies live in Pictures, in a folder called P900 Print History.")
+                Text("Every print you send from this app is saved here with a copy of the file, a thumbnail and the settings you used. The copies live in Pictures, in a folder called \(Printer.current.historyFolder).")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -325,7 +327,7 @@ struct HistoryRow: View {
                 Text(record.title).lineLimit(1)
                 Text(record.date.formatted(date: .abbreviated, time: .shortened))
                     .font(.caption).foregroundStyle(.secondary)
-                Text("\(record.paper), \(sheetLabel), \(record.copies == 1 ? "1 copy" : "\(record.copies) copies")")
+                Text("\(record.paper), \(sheetLabel), \(record.copies == 1 ? L("1 copy") : L("\(record.copies) copies"))")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()

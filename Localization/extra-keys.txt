@@ -1,0 +1,39 @@
+Prints %.2f × %.2f %@
+, %.2f × %.2f %@ with border
+, %.0f ppi
+brightness %+d
+contrast %+d
+saturation %+d
+%.1f sq ft
+Matte Black
+Photo Black
+Gray
+Light Gray
+Cyan
+Vivid Magenta
+Light Cyan
+Vivid Light Magenta
+Yellow
+Violet
+Light Black
+Light Light Black
+Magenta
+Red
+Orange
+Gloss Optimizer
+front fine art feed
+rear manual feed
+Control Room
+Safelight
+LED
+Videodrome
+idle
+processing
+stopped
+unknown
+exposure %+.1f EV
+warmth %+d
+tint %+d
+highlights %+d
+shadows %+d
+%+.1f EV

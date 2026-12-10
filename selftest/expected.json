@@ -1,15 +1,29 @@
 {
   "cols" : 2,
+  "media" : "Ultra Premium Photo Paper Luster",
   "notes" : [
 
+  ],
+  "options" : [
+    "PageSize=Letter",
+    "EPIJ_Size=4",
+    "EPIJ_PSrc=2",
+    "EPIJ_MdGropID=27",
+    "EPIJ_Medi=27",
+    "EPIJ_MeInSeNm=1",
+    "EPIJ_Ink_=1",
+    "EPIJ_Mode=3",
+    "EPIJ_CMat=3",
+    "EPIJ_Qual=52",
+    "EPIJ_Bi_D=1"
   ],
   "page" : {
     "h" : 792,
     "rect" : [
-      15.299999999999978,
-      8.4000000000000004,
-      581.40000000000009,
-      775.20000000000005
+      15.75,
+      9,
+      580.5,
+      774
     ],
     "w" : 612
   },
@@ -17,9 +31,9 @@
     {
       "col" : 0,
       "expected" : [
-        255,
-        43,
-        4
+        252,
+        16,
+        33
       ],
       "name" : "red",
       "row" : 0,
@@ -32,9 +46,9 @@
     {
       "col" : 1,
       "expected" : [
-        149,
+        132,
         255,
-        32
+        61
       ],
       "name" : "green",
       "row" : 0,
@@ -47,9 +61,9 @@
     {
       "col" : 0,
       "expected" : [
-        34,
-        22,
-        254
+        44,
+        33,
+        255
       ],
       "name" : "blue",
       "row" : 1,
@@ -62,9 +76,9 @@
     {
       "col" : 1,
       "expected" : [
-        114,
-        123,
-        114
+        124,
+        125,
+        128
       ],
       "name" : "gray50",
       "row" : 1,
@@ -77,9 +91,9 @@
     {
       "col" : 0,
       "expected" : [
-        181,
-        126,
-        96
+        197,
+        125,
+        117
       ],
       "name" : "skin",
       "row" : 2,
@@ -92,9 +106,9 @@
     {
       "col" : 1,
       "expected" : [
-        2,
-        27,
-        72
+        42,
+        53,
+        96
       ],
       "name" : "shadow",
       "row" : 2,
@@ -109,6 +123,10 @@
     "device" : "test-device.pdf",
     "tagged" : "test-tagged.pdf"
   },
-  "profile" : "cifa_p900_ragphot310_m_bk.icc",
+  "printer" : "Epson Stylus Photo R3000",
+  "profile" : "SPR3000 Premium Luster.icc",
+  "queueHints" : [
+    "r3000"
+  ],
   "rows" : 3
 }

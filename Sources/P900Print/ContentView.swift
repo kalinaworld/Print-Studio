@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @EnvironmentObject var s: AppState
     @ObservedObject private var mon = PrinterMonitor.shared
+    @Environment(\.openWindow) private var openWindow
 
     /// The status pill only appears when there is something to report.
     private var showStatus: Bool {
@@ -55,19 +56,19 @@ struct ContentView: View {
             }
             ToolbarItem(placement: .navigation) {
                 Menu {
-                    Picker("Theme", selection: $s.themeChoice) {
-                        ForEach(ThemeChoice.allCases, id: \.self) { t in
-                            Text(t.label).tag(t)
+                    Picker("Theme", selection: $s.themeID) {
+                        ForEach(s.themes) { t in
+                            Text(t.displayName).tag(t.id)
                         }
+                        Text(Theme.autoName).tag(Theme.autoID)
                     }
                     .pickerStyle(.inline)
                     Divider()
-                    Button("Show Log") { s.tab = .log }
-                        .keyboardShortcut("l", modifiers: .command)
+                    Button("Settings…") { openWindow(id: "settings") }
                 } label: {
-                    Image(systemName: s.palette.safelight ? "moon.fill" : "sun.max")
+                    Image(systemName: "paintpalette")
                 }
-                .help("Theme and log")
+                .help("Theme and settings")
             }
             ToolbarItem(placement: .primaryAction) {
                 if showStatus { StatusPill() }
@@ -76,14 +77,27 @@ struct ContentView: View {
                 Picker("", selection: $s.tab) {
                     Text("Print").tag(AppTab.print)
                     Text("Printer").tag(AppTab.printer)
+                    Text("Log").tag(AppTab.log)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 180)
+                .frame(width: 260)
             }
         }
         .onDrop(of: [UTType.fileURL], isTargeted: nil) { providers in
             s.handleDrop(providers)
+        }
+        .onChange(of: s.queueWindowRequest) { _ in openWindow(id: "queue") }
+        .sheet(isPresented: $s.showPrinterChooser) {
+            // First run has nothing to cancel back to.
+            PrinterChooser(canCancel: UserDefaults.standard.bool(forKey: "printerChosen")) {
+                s.showPrinterChooser = false
+            }
+            .environmentObject(s)
+            .fontDesign(.monospaced)
+            .tint(s.palette.accent)
+            .preferredColorScheme(.dark)
+            .interactiveDismissDisabled(!UserDefaults.standard.bool(forKey: "printerChosen"))
         }
     }
 }
@@ -178,9 +192,15 @@ struct PreviewPane: View {
                             Image(systemName: "photo.on.rectangle.angled")
                                 .font(.system(size: 40))
                                 .foregroundStyle(.secondary)
-                            Text("Drop an image here, or press ⌘O")
+                            Text("Drop an image here, or click to choose one (⌘O)")
                                 .foregroundStyle(.secondary)
                         }
+                        // The whole empty area is the target, not just the icon and the words.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture { s.openPanel() }
+                        .help(L("Click to choose an image"))
+                        .accessibilityAddTraits(.isButton)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -387,11 +407,17 @@ struct ControlsPane: View {
     private let numberFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
 
     var body: some View {
+      VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 14) { printSection }
+            .padding(.horizontal, 22)
+            .padding(.top, 20)
+            .padding(.bottom, 16)
+        Divider().opacity(0.6)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 imageInfo
 
-                section("Paper") {
+                section(L("Paper"), id: "Paper") {
                     HStack {
                         Picker("", selection: $s.paperID) {
                             ForEach(s.visiblePapers) { p in
@@ -402,19 +428,23 @@ struct ControlsPane: View {
                         Button("Edit…") { showPapers = true }
                     }
                     if let p = s.selectedPaper {
-                        Text("Printer media: \(P900.mediaName(p.mediaCode))")
+                        Text("Printer media: \(Printer.mediaSummary(p.mediaCode))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        if Printer.media(p.mediaCode)?.frontOnly == true && !s.selectedSheet.frontFeed {
+                            Text("This media type has to go through the \(LF(Printer.current.fineArtFeed)), which does not take this sheet size. Pick a larger sheet.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
                     }
                 }
 
-                section("Sheet") {
+                section(L("Sheet"), id: "Sheet") {
                     Picker("", selection: $s.sheetID) {
                         ForEach(SheetSize.all) { sh in
                             Text(sh.label).tag(sh.id)
                         }
                     }
-                    .pickerStyle(.segmented)
                     .labelsHidden()
                     Picker("", selection: $s.orientation) {
                         ForEach(PaperOrientation.allCases) { o in
@@ -426,7 +456,7 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section("Layout") {
+                section(L("Layout"), id: "Layout") {
                     Picker("", selection: $s.mode) {
                         ForEach(LayoutMode.allCases) { m in
                             Text(m.label).tag(m)
@@ -524,7 +554,7 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section("Color") {
+                section(L("Color"), id: "Color") {
                     Picker("", selection: $s.intent) {
                         ForEach(Intent.allCases) { i in
                             Text(i.label).tag(i)
@@ -538,31 +568,32 @@ struct ControlsPane: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    switchRow("Black point compensation", $s.blackPoint,
-                              help: "Maps the photo's darkest black to the paper's darkest black so shadows keep their detail")
+                    switchRow(L("Black point compensation"), $s.blackPoint,
+                              help: L("Maps the photo's darkest black to the paper's darkest black so shadows keep their detail"))
 
-                    subhead("Preview")
-                    switchRow("Soft proof", $s.softProof,
-                              help: "Shows the photo on screen as the chosen paper and intent will render it, using the same conversion as the print")
+                    subhead(L("Preview"))
+                    switchRow(L("Soft proof"), $s.softProof,
+                              help: L("Shows the photo on screen as the chosen paper and intent will render it, using the same conversion as the print"))
                     if s.softProof {
-                        switchRow("Simulate paper white and black", $s.simulatePaper,
-                                  help: "Keeps the paper's own white and black instead of mapping them to screen white and black. Matte papers look flatter and a little warmer, like the real print.",
+                        switchRow(L("Simulate paper white and black"), $s.simulatePaper,
+                                  help: L("Keeps the paper's own white and black instead of mapping them to screen white and black. Matte papers look flatter and a little warmer, like the real print."),
                                   indent: true)
                     }
-                    switchRow("Highlight colors it can't print", $s.showGamut,
-                              help: "Paints the out-of-gamut colors magenta on the page preview, using the paper and intent chosen here")
+                    switchRow(L("Highlight colors it can't print"), $s.showGamut,
+                              help: L("Paints the out-of-gamut colors magenta on the page preview, using the paper and intent chosen here"))
 
                     HStack {
-                        subhead("Adjust")
+                        subhead(L("Adjust"))
                         Spacer()
-                        Button("Reset all") { s.brightness = 0; s.contrast = 0; s.saturation = 0 }
+                        Button("Reset all") { s.brightness = 0; s.contrast = 0; s.saturation = 0; s.raw = RawSettings() }
                             .controlSize(.small)
-                            .disabled(s.tone.isNeutral)
+                            .disabled(s.tone.isNeutral && s.raw.isNeutral)
                     }
-                    ToneSlider(title: "Brightness", value: $s.brightness)
-                    ToneSlider(title: "Contrast", value: $s.contrast)
-                    ToneSlider(title: "Saturation", value: $s.saturation)
-                    Text("Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof.")
+                    if s.isRaw { rawControls }
+                    ToneSlider(title: L("Brightness"), value: $s.brightness)
+                    ToneSlider(title: L("Contrast"), value: $s.contrast)
+                    ToneSlider(title: L("Saturation"), value: $s.saturation)
+                    Text(s.isRaw ? L("The first five work on the RAW sensor data. Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof.") : L("Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -570,7 +601,7 @@ struct ControlsPane: View {
 
                 if s.isPDF {
                     Divider().opacity(0.6)
-                    section("Pages") {
+                    section(L("Pages"), id: "Pages") {
                         HStack(spacing: 10) {
                             Button { s.goToPage(s.pdfPage - 1) } label: { Image(systemName: "chevron.left") }
                                 .disabled(s.pdfPage <= 1)
@@ -591,7 +622,7 @@ struct ControlsPane: View {
                         }
                         .pickerStyle(.segmented).labelsHidden()
                         Toggle("Last page first", isOn: $s.pdfReverse)
-                        Text(s.pageSelection.error == nil ? "Pages: \(s.selectedPages.isEmpty ? "none" : "\(s.selectedPages.count) selected")" : s.pageSelection.error!)
+                        Text(s.pageSelection.error ?? (s.selectedPages.isEmpty ? L("Pages: none") : L("Pages: \(s.selectedPages.count) selected")))
                             .font(.caption)
                             .foregroundStyle(s.pageSelection.error == nil ? Color.secondary : Color.orange)
                             .fixedSize(horizontal: false, vertical: true)
@@ -599,81 +630,28 @@ struct ControlsPane: View {
                 }
 
                 Divider().opacity(0.6)
-                section("Print") {
-                    if !s.isPDF {
-                        Stepper("Copies: \(s.copies)", value: $s.copies, in: 1...20)
-                            .padding(.bottom, 4)
-                    }
-                    Button { s.startPrint(dryRun: false) } label: {
-                        HStack(spacing: 8) {
-                            if s.sendState == .sending {
-                                ProgressView().controlSize(.small)
-                            } else if s.sendState == .sent {
-                                Image(systemName: "checkmark")
-                            }
-                            Text(printButtonTitle)
-                        }
-                        .font(.title3.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(!s.canPrint)
-                    if let progress = s.pdfProgress {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(progress)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        Button(role: .destructive) { s.stopPDFPrint() } label: {
-                            Text("Stop").frame(maxWidth: .infinity)
-                        }
-                        .controlSize(.large)
-                    }
-                    HStack(spacing: 10) {
-                        Button { s.startPrint(dryRun: true) } label: {
-                            Text(s.isPDF ? "Preview pages" : "Preview PDF").frame(maxWidth: .infinity)
-                        }
-                        .disabled(!s.canPrint)
-                        Button(role: .destructive) { s.cancelAllJobs() } label: {
-                            Text("Cancel all jobs").frame(maxWidth: .infinity)
-                        }
-                        .help("Clears every job from the P900 print queue")
-                    }
-                    .controlSize(.large)
-                    Picker("", selection: $s.printQuality) {
-                        ForEach(PrintQuality.allCases, id: \.self) { q in
-                            Text(q.label).tag(q)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    Text("\(s.printQuality.note) · driver color management off.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                DisclosureGroup("Extras (this paper)") {
+                section(L("Extras (this paper)"), id: "Extras") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Toggle("Black Enhance Overcoat", isOn: Binding(get: { s.flag(\.overcoat) },
-                                                                      set: { s.setFlag(\.overcoat, $0) }))
-                        Toggle("Gloss Smoothing", isOn: Binding(get: { s.flag(\.glossSmooth) },
-                                                               set: { s.setFlag(\.glossSmooth, $0) }))
-                        Toggle("Bottom edge quality priority", isOn: Binding(get: { s.flag(\.bottomEdge) },
-                                                                            set: { s.setFlag(\.bottomEdge, $0) }))
+                        if Printer.current.hasFinishExtras {
+                            Toggle("Black Enhance Overcoat", isOn: Binding(get: { s.flag(\.overcoat) },
+                                                                          set: { s.setFlag(\.overcoat, $0) }))
+                            Toggle("Gloss Smoothing", isOn: Binding(get: { s.flag(\.glossSmooth) },
+                                                                   set: { s.setFlag(\.glossSmooth, $0) }))
+                            Toggle("Bottom edge quality priority", isOn: Binding(get: { s.flag(\.bottomEdge) },
+                                                                                set: { s.setFlag(\.bottomEdge, $0) }))
+                        }
                         Toggle("High speed (prints both directions)", isOn: Binding(get: { s.flag(\.highSpeed, default: true) },
                                                                                    set: { s.setFlag(\.highSpeed, $0) }))
-                        Text("These change how much ink goes down, so a custom profile may match a little less closely. Off by default.")
+                        Text(Printer.current.hasFinishExtras
+                             ? "These change how much ink goes down, so a custom profile may match a little less closely. High speed is on by default, the others off."
+                             : "On by default. Off prints in one direction only, which is slower and can be a touch sharper.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.top, 6)
                 }
 
-                DisclosureGroup("Advanced") {
+                Divider().opacity(0.6)
+                section(L("Advanced"), id: "Advanced") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Print queue")
@@ -686,7 +664,6 @@ struct ControlsPane: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.top, 6)
                 }
 
                 if let last = s.logText.components(separatedBy: "\n")
@@ -707,6 +684,7 @@ struct ControlsPane: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 20)
         }
+      }
         .background(s.palette.panel)
         .sheet(isPresented: $showPapers) {
             PapersSheet().environmentObject(s)
@@ -715,10 +693,70 @@ struct ControlsPane: View {
 
     // MARK: pieces
 
+    /// Pinned above the scrolling settings so Print is always in reach, however short the window is.
+    private var printSection: some View {
+        section(L("Print"), id: "Print") {
+            if !s.isPDF {
+                Stepper("Copies: \(s.copies)", value: $s.copies, in: 1...20)
+                    .padding(.bottom, 4)
+            }
+            Button { s.startPrint(dryRun: false) } label: {
+                HStack(spacing: 8) {
+                    if s.sendState == .sending {
+                        ProgressView().controlSize(.small)
+                    } else if s.sendState == .sent {
+                        Image(systemName: "checkmark")
+                    }
+                    Text(printButtonTitle)
+                }
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(!s.canPrint)
+            if let progress = s.pdfProgress {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(progress)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                Button(role: .destructive) { s.stopPDFPrint() } label: {
+                    Text("Stop").frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+            }
+            HStack(spacing: 10) {
+                Button { s.startPrint(dryRun: true) } label: {
+                    Text(s.isPDF ? "Preview pages" : "Preview PDF").frame(maxWidth: .infinity)
+                }
+                .disabled(!s.canPrint)
+                Button(role: .destructive) { s.cancelAllJobs() } label: {
+                    Text("Cancel all jobs").frame(maxWidth: .infinity)
+                }
+                .help("Clears every job from the print queue")
+            }
+            .controlSize(.large)
+            Picker("", selection: $s.printQuality) {
+                ForEach(PrintQuality.allCases, id: \.self) { q in
+                    Text(q.label).tag(q)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Text("\(s.printQuality.note(forMedia: s.selectedPaper?.mediaCode ?? "")) · driver color management off.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var imageInfo: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(s.imageURL.map { $0.displayName + "." + $0.pathExtension } ?? "No image")
+                Text(s.imageURL.map { $0.displayName + "." + $0.pathExtension } ?? L("No image"))
                     .font(.headline)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -737,14 +775,14 @@ struct ControlsPane: View {
 
     private var printButtonTitle: String {
         switch s.sendState {
-        case .sending: return s.isPDF ? "Printing…" : "Sending…"
-        case .sent: return "Sent to printer"
+        case .sending: return s.isPDF ? L("Printing…") : L("Sending…")
+        case .sent: return L("Sent to printer")
         case .idle:
             if s.isPDF {
                 let n = s.selectedPages.count
-                return n == 1 ? "Print 1 page" : "Print \(n) pages"
+                return n == 1 ? L("Print 1 page") : L("Print \(n) pages")
             }
-            return s.copies > 1 ? "Print \(s.copies) copies" : "Print"
+            return s.copies > 1 ? L("Print \(s.copies) copies") : L("Print")
         }
     }
 
@@ -769,15 +807,51 @@ struct ControlsPane: View {
         .fixedSize()
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    /// A titled block of settings. Click the title to fold it away; the choice is remembered.
+    @ViewBuilder
+    private func section<Content: View>(_ title: String, id: String, @ViewBuilder content: () -> Content) -> some View {
+        let collapsed = s.collapsedSections.contains(id)
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .tracking(1.2)
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) { s.toggleSection(id) }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                        .tracking(1.2)
+                        .textCase(.uppercase)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(collapsed ? 0 : 90))
+                }
                 .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-            content()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .help(collapsed ? L("Show this section") : L("Hide this section"))
+            .accessibilityValue(collapsed ? L("Collapsed") : L("Expanded"))
+            if !collapsed { content() }
         }
+    }
+
+    /// The sliders that only a camera RAW file gets: they change how the sensor data is developed.
+    @ViewBuilder
+    private var rawControls: some View {
+        ToneSlider(title: L("Exposure"), value: $s.raw.exposure, range: RawSettings.exposureRange, step: 0.1,
+                   label: String(format: LF("%+.1f EV"), s.raw.exposure),
+                   help: L("Lighter or darker in stops, from the sensor data, so bright detail the camera kept can come back"))
+        ToneSlider(title: L("Warmth"), value: $s.raw.warmth, range: RawSettings.balanceRange,
+                   label: String(format: "%d K", Int((s.raw.temperature(asShot: s.rawAsShot ?? 5500) / 10).rounded()) * 10),
+                   help: L("White balance: right is warmer, left is cooler. It starts at the camera's own setting."))
+        ToneSlider(title: L("Tint"), value: $s.raw.tint, range: RawSettings.balanceRange,
+                   help: L("White balance: right is more magenta, left is more green"))
+        ToneSlider(title: L("Highlights"), value: $s.raw.highlights, range: RawSettings.highlightsRange,
+                   help: L("Pulls the bright areas down to bring back detail"))
+        ToneSlider(title: L("Shadows"), value: $s.raw.shadows, range: RawSettings.shadowsRange,
+                   help: L("Opens up the dark areas, or deepens them"))
+        Divider().opacity(0.4)
     }
 
     /// A label on the left and a small switch on the right.
@@ -879,7 +953,7 @@ struct GamutAdviceView: View {
                         Button("Show where") { s.showGamut = true }
                     }
                     if let r = s.gamutReport, r.outFraction >= 0.02 {
-                        Button(s.fitting ? "Fitting…" : "Auto-fit") { s.fitColorsToPaper() }
+                        Button(s.fitting ? L("Fitting…") : L("Auto-fit")) { s.fitColorsToPaper() }
                             .disabled(s.fitting)
                             .help("Lowers Saturation just enough to bring the photo (nearly) inside what this paper can print")
                     }
@@ -913,7 +987,7 @@ struct PapersSheet: View {
                     Text(p.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Picker("", selection: Binding(get: { p.mediaCode }, set: { s.setMedia(p.id, $0) })) {
-                        ForEach(P900.mediaTypes) { m in
+                        ForEach(Printer.mediaTypes) { m in
                             Text(m.name).tag(m.code)
                         }
                     }
@@ -953,13 +1027,18 @@ struct MarksShape: Shape {
 struct ToneSlider: View {
     let title: String
     @Binding var value: Double
+    var range: ClosedRange<Double> = Tone.range
+    var step: Double = 1
+    /// What to show instead of the plain signed number.
+    var label: String? = nil
+    var help: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(title)
                 Spacer()
-                Text(String(format: "%+d", Int(value.rounded())))
+                Text(label ?? String(format: "%+d", Int(value.rounded())))
                     .monospacedDigit()
                     .foregroundStyle(value == 0 ? .secondary : .primary)
                 Button { value = 0 } label: {
@@ -969,8 +1048,9 @@ struct ToneSlider: View {
                 .disabled(value == 0)
                 .help("Reset \(title.lowercased())")
             }
-            Slider(value: $value, in: Tone.range, step: 1)
+            Slider(value: $value, in: range, step: step)
                 .controlSize(.small)
         }
+        .help(help)
     }
 }

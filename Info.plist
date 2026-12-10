@@ -2,9 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key><string>com.noahkalina.p900print</string>
-    <key>CFBundleName</key><string>Kalina Print Studio</string>
-    <key>CFBundleDisplayName</key><string>Kalina Print Studio</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array><string>en</string><string>es</string><string>fr</string><string>zh-Hans</string></array>
+    <key>CFBundleIdentifier</key><string>com.themexican.printstudio-kalina-rg</string>
+    <key>CFBundleName</key><string>Print Studio Kalina (v.RG)</string>
+    <key>CFBundleDisplayName</key><string>Print Studio Kalina (v.RG)</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleExecutable</key><string>P900Print</string>
     <key>CFBundlePackageType</key><string>APPL</string>

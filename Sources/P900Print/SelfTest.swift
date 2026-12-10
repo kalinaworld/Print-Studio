@@ -13,7 +13,7 @@ enum SelfTest {
             return 2
         }
         let outDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
-        let wanted = args.count > idx + 2 ? args[idx + 2] : "cifa_p900_ragphot310_m_bk.icc"
+        let wanted = args.count > idx + 2 && !args[idx + 2].hasPrefix("--") ? args[idx + 2] : Printer.current.defaultPaper
         do {
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             return try execute(outDir: outDir, wanted: wanted)
@@ -105,8 +105,18 @@ enum SelfTest {
         }
 
         let rect = layout.rect
+        // The driver options a real job on this paper would carry, so the check uses the same ones.
+        let mediaCode = PaperCatalog.guessMedia(for: wanted)
+        let options = try Spooler.options(sheet: sheet, bleed: false, mediaCode: mediaCode,
+                                          highSpeed: true, quality: .max)
+            .filter { $0.0.hasPrefix("EPIJ_") || $0.0 == "PageSize" }
+            .map { "\($0.0)=\($0.1)" }
         let json: [String: Any] = [
             "profile": wanted,
+            "printer": Printer.current.name,
+            "queueHints": Printer.current.queueHints,
+            "media": Printer.mediaName(mediaCode),
+            "options": options,
             "cols": cols,
             "rows": rows,
             "pdfs": pdfNames,
