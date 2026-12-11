@@ -548,12 +548,6 @@ struct ControlsPane: View {
                     }
                     .labelsHidden()
                     GamutAdviceView()
-                    if let note = s.fitNote {
-                        Text(note)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     switchRow("Black point compensation", $s.blackPoint,
                               help: "Maps the photo's darkest black to the paper's darkest black so shadows keep their detail")
 
@@ -870,14 +864,21 @@ struct ControlsPane: View {
 struct GamutAdviceView: View {
     @EnvironmentObject var s: AppState
 
+    /// A calm note about colors this paper can't print. It only looks like a warning when those colors
+    /// move a lot (an average shift of 10 or more, where the difference is obvious). There's no Auto-fit:
+    /// lowering saturation for the whole photo dulled colors that printed fine.
     var body: some View {
-        if let tip = s.gamutTip {
+        if let tip = s.gamutTip, let r = s.gamutReport {
+            let strong = r.meanShift >= 10
+            let pct = r.outFraction * 100
+            let pctText = pct < 10 ? String(format: "%.1f%%", pct) : String(format: "%.0f%%", pct)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(s.palette.accent)
-                    Text(tip.text)
+                    Image(systemName: strong ? "exclamationmark.triangle.fill" : "info.circle")
+                        .foregroundStyle(strong ? s.palette.accent : Color.secondary)
+                    Text("About \(pctText) of this photo is outside what this paper can print. Relative keeps everything else exact; Perceptual compresses all colors to fit." + (strong ? " Those colors move a lot here, so compare both with Preview PDF." : ""))
                         .font(.caption)
+                        .foregroundStyle(strong ? Color.primary : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 8) {
@@ -887,18 +888,14 @@ struct GamutAdviceView: View {
                     if !s.showGamut {
                         Button("Show where") { s.showGamut = true }
                     }
-                    if let r = s.gamutReport, r.outFraction >= 0.02 {
-                        Button(s.fitting ? "Fitting…" : "Auto-fit") { s.fitColorsToPaper() }
-                            .disabled(s.fitting)
-                            .help("Lowers Saturation just enough to bring the photo (nearly) inside what this paper can print")
-                    }
                 }
                 .controlSize(.small)
             }
-            .padding(12)
+            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 6).fill(s.palette.tile))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(s.palette.accent.opacity(0.6), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(strong ? s.palette.accent.opacity(0.6) : Color.clear, lineWidth: 1))
         }
     }
 }
