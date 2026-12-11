@@ -212,10 +212,16 @@ enum CUPS {
     /// ipp:// and ipps:// are used as they are. dnssd:// (a printer added with Bonjour) is looked up
     /// on the network. USB printers have no network address, so this returns nil for them.
     static func networkURI(forDeviceURI device: String) -> String? {
-        if device.hasPrefix("ipp://") || device.hasPrefix("ipps://") { return device }
-        guard device.hasPrefix("dnssd://") else { return nil }
+        let scheme: String
+        if device.hasPrefix("dnssd://") { scheme = "dnssd://" }
+        else if device.hasPrefix("ipp://") { scheme = "ipp://" }
+        else if device.hasPrefix("ipps://") { scheme = "ipps://" }
+        else { return nil }
         // dnssd://EPSON%20SC-P900%20Series._ipp._tcp.local./?uuid=...
-        let rest = device.dropFirst("dnssd://".count)
+        // macOS can also write a Bonjour name as an ipp:// address:
+        // ipp://EPSON%20SC-P900%20Series._ipp._tcp.local./  Both have to be looked up.
+        // A plain ipp:// address (a host name or IP) is used as it is.
+        let rest = device.dropFirst(scheme.count)
         let hostPart = String(rest.prefix { $0 != "/" })
         let decoded = hostPart.removingPercentEncoding ?? hostPart
         for type in ["._ipps._tcp.", "._ipp._tcp."] {
@@ -226,7 +232,7 @@ enum CUPS {
             return BonjourLookup().resolve(name: name, type: svc, domain: domain.isEmpty ? "local." : domain,
                                            secure: type.contains("ipps"))
         }
-        return nil
+        return scheme == "dnssd://" ? nil : device
     }
 }
 
