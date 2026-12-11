@@ -123,6 +123,9 @@ final class AppState: ObservableObject {
     @Published var useCM: Bool = false { didSet { save() } }
     /// Shows the capture date under the file details. Some cameras don't set it, so it can be turned off.
     @Published var showDateTaken: Bool = true { didSet { save() } }
+    /// Compares the paper set on the printer with the selected sheet before printing. Many people
+    /// never set it on the printer, so it can be turned off.
+    @Published var checkPaperSize: Bool = true { didSet { save() } }
 
     // Color
     @Published var intent: Intent = .relative { didSet { save(); scheduleGamutRefresh() } }
@@ -197,6 +200,8 @@ final class AppState: ObservableObject {
     private var allowQueueUntil = Date.distantPast
     /// Problems the printer reported just before a print, shown as a Print anyway / Cancel question.
     @Published var printWarning: String?
+    /// True when one of the problems in printWarning is the paper size check, so it can be turned off there.
+    @Published var printWarningIsPaper = false
     private var allowCancelUntil = Date.distantPast
 
     private let inbox = InboxWatcher()
@@ -215,6 +220,7 @@ final class AppState: ObservableObject {
         if d.object(forKey: "border") != nil { border = d.double(forKey: "border") }
         if d.object(forKey: "useCM") != nil { useCM = d.bool(forKey: "useCM") }
         if d.object(forKey: "showDateTaken") != nil { showDateTaken = d.bool(forKey: "showDateTaken") }
+        if d.object(forKey: "checkPaperSize") != nil { checkPaperSize = d.bool(forKey: "checkPaperSize") }
         if let v = d.string(forKey: "theme"), let t = ThemeChoice(rawValue: v) { themeChoice = t }
         if d.object(forKey: "blackPoint") != nil { blackPoint = d.bool(forKey: "blackPoint") }
         if d.object(forKey: "tagV2") != nil { tagWithPaperProfile = d.bool(forKey: "tagV2") }
@@ -389,6 +395,7 @@ final class AppState: ObservableObject {
         d.set(border, forKey: "border")
         d.set(useCM, forKey: "useCM")
         d.set(showDateTaken, forKey: "showDateTaken")
+        d.set(checkPaperSize, forKey: "checkPaperSize")
     }
 
     private func saveOverrides() {
@@ -886,6 +893,13 @@ final class AppState: ObservableObject {
         startPrint(dryRun: false, skipChecks: true)
     }
 
+    /// Prints, and stops comparing the printer's paper setting from now on (View menu turns it back on).
+    func printAndStopPaperCheck() {
+        checkPaperSize = false
+        logLine("Paper setting warning turned off. Turn it back on in the View menu (Warn When Printer Paper Setting Differs).")
+        printAnyway()
+    }
+
     func startPrint(dryRun: Bool, skipChecks: Bool = false) {
         if isPDF { startPDFPrint(dryRun: dryRun, skipChecks: skipChecks); return }
         guard !isBusy, let url = imageURL, let paper = selectedPaper, let lay = layout else { return }
@@ -911,6 +925,7 @@ final class AppState: ObservableObject {
         let q = queue
         let sheetSnapshot = selectedSheet
         let cmSnapshot = useCM
+        let paperSnapshot = checkPaperSize
         let previewSnapshot = preview
         let modeSnapshot = mode.rawValue
         isBusy = true
@@ -937,13 +952,15 @@ final class AppState: ObservableObject {
                 }
             }
             if !dryRun && !skipChecks {
-                let found = PrinterCheck.warnings(queue: q, sheet: sheetSnapshot, useCM: cmSnapshot)
-                if !found.isEmpty {
+                let found = PrinterCheck.warnings(queue: q, sheet: sheetSnapshot, useCM: cmSnapshot,
+                                                  checkPaper: paperSnapshot)
+                if !found.all.isEmpty {
                     DispatchQueue.main.async {
                         self?.isBusy = false
                         self?.sendState = .idle
-                        self?.logLine("Not sent yet. " + found.joined(separator: " "))
-                        self?.printWarning = found.joined(separator: "\n\n")
+                        self?.logLine("Not sent yet. " + found.all.joined(separator: " "))
+                        self?.printWarningIsPaper = found.paper != nil
+                        self?.printWarning = found.all.joined(separator: "\n\n")
                     }
                     return
                 }
@@ -1004,6 +1021,7 @@ final class AppState: ObservableObject {
         let q = queue
         let sheetSnapshot = selectedSheet
         let cmSnapshot = useCM
+        let paperSnapshot = checkPaperSize
         pdfStop.set(false)
         isBusy = true
         if !dryRun { sendState = .sending }
@@ -1028,13 +1046,15 @@ final class AppState: ObservableObject {
                 }
             }
             if !dryRun && !skipChecks {
-                let found = PrinterCheck.warnings(queue: q, sheet: sheetSnapshot, useCM: cmSnapshot)
-                if !found.isEmpty {
+                let found = PrinterCheck.warnings(queue: q, sheet: sheetSnapshot, useCM: cmSnapshot,
+                                                  checkPaper: paperSnapshot)
+                if !found.all.isEmpty {
                     DispatchQueue.main.async {
                         self?.isBusy = false
                         self?.sendState = .idle
-                        self?.logLine("Not sent yet. " + found.joined(separator: " "))
-                        self?.printWarning = found.joined(separator: "\n\n")
+                        self?.logLine("Not sent yet. " + found.all.joined(separator: " "))
+                        self?.printWarningIsPaper = found.paper != nil
+                        self?.printWarning = found.all.joined(separator: "\n\n")
                     }
                     return
                 }

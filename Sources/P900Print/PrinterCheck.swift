@@ -10,19 +10,26 @@ enum PrinterCheck {
 
     static let unreachable = "This Mac can't reach the printer on the network, so the print would only wait in the queue. " + networkFixes
 
-    /// Plain-language problems to show before sending, or an empty list when all looks fine.
+    struct Found {
+        var problems: [String] = []
+        /// Set when the paper the printer says is loaded doesn't match. Kept apart so it can be turned off.
+        var paper: String?
+        var all: [String] { problems + (paper.map { [$0] } ?? []) }
+    }
+
+    /// Plain-language problems to show before sending; empty when all looks fine.
     /// Runs on a background thread; takes up to a few seconds when the printer doesn't answer.
-    static func warnings(queue: String, sheet: SheetSize, useCM: Bool) -> [String] {
-        guard let device = CUPS.printer(queue)?.deviceURI else { return [] }
+    static func warnings(queue: String, sheet: SheetSize, useCM: Bool, checkPaper: Bool) -> Found {
+        guard let device = CUPS.printer(queue)?.deviceURI else { return Found() }
         let isNetwork = ["ipp://", "ipps://", "dnssd://"].contains { device.hasPrefix($0) }
         // USB and other connections have no network address to ask.
-        guard isNetwork else { return [] }
+        guard isNetwork else { return Found() }
         guard let uri = CUPS.networkURI(forDeviceURI: device),
               let report = CUPS.report(uri: uri) else {
-            return [unreachable]
+            return Found(problems: [unreachable])
         }
-        var out = problems(report.reasons)
-        if let paper = paperMismatch(report, sheet: sheet, useCM: useCM) { out.append(paper) }
+        var out = Found(problems: problems(report.reasons))
+        if checkPaper { out.paper = paperMismatch(report, sheet: sheet, useCM: useCM) }
         return out
     }
 
@@ -75,7 +82,7 @@ enum PrinterCheck {
         let first = loaded[0]
         var what = size(first.w, first.h, useCM: useCM)
         if let t = first.type.flatMap(typeName) { what += " " + t }
-        return "The printer says \(what) paper is loaded. You're printing on \(size(want.w, want.h, useCM: useCM)). Change the paper setting on the printer, or print anyway."
+        return "The printer says \(what) paper is loaded. You're printing on \(size(want.w, want.h, useCM: useCM)). Change the paper setting on the printer, or print anyway. If you don't use that setting, you can turn this warning off."
     }
 
     /// "17 × 22 in" or "43.2 × 55.9 cm".

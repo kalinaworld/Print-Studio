@@ -49,6 +49,9 @@ struct ContentView: View {
             get: { s.printWarning != nil },
             set: { if !$0 { s.printWarning = nil } })) {
             Button("Print anyway") { s.printAnyway() }
+            if s.printWarningIsPaper {
+                Button("Print, don't warn about paper again") { s.printAndStopPaperCheck() }
+            }
             Button("Cancel", role: .cancel) { s.printWarning = nil }
         } message: {
             Text(s.printWarning ?? "")
@@ -74,6 +77,7 @@ struct ContentView: View {
                     .pickerStyle(.inline)
                     Divider()
                     Toggle("Show Date Photo Taken", isOn: $s.showDateTaken)
+                    Toggle("Warn When Printer Paper Setting Differs", isOn: $s.checkPaperSize)
                     Button("Show Log") { s.tab = .log }
                         .keyboardShortcut("l", modifiers: .command)
                 } label: {
