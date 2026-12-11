@@ -964,6 +964,7 @@ final class AppState: ObservableObject {
                     }
                     return
                 }
+                if let note = found.note { DispatchQueue.main.async { self?.logLine(note) } }
             }
             do {
                 let result = try job.run(dryRun: dryRun)
@@ -1058,6 +1059,7 @@ final class AppState: ObservableObject {
                     }
                     return
                 }
+                if let note = found.note { DispatchQueue.main.async { self?.logLine(note) } }
             }
             do {
                 let stop = self?.pdfStop ?? StopFlag()

@@ -8,13 +8,13 @@ enum PrinterCheck {
 
     static let networkFixes = "Try turning the printer off and on. If this Mac is on both Wi-Fi and Ethernet, turn one of them off. If it still can't connect, remove the printer in System Settings > Printers & Scanners and add it again using its IP address."
 
-    static let unreachable = "This Mac can't reach the printer on the network, so the print would only wait in the queue. " + networkFixes
-
     struct Found {
         var problems: [String] = []
         /// Set when the paper the printer says is loaded doesn't match. Kept apart so it can be turned off.
         var paper: String?
         var all: [String] { problems + (paper.map { [$0] } ?? []) }
+        /// A line for the log when the printer couldn't be asked. Never stops the print.
+        var note: String?
     }
 
     /// Plain-language problems to show before sending; empty when all looks fine.
@@ -24,9 +24,13 @@ enum PrinterCheck {
         let isNetwork = ["ipp://", "ipps://", "dnssd://"].contains { device.hasPrefix($0) }
         // USB and other connections have no network address to ask.
         guard isNetwork else { return Found() }
+        // A sleeping printer can take several seconds to wake up and answer, so ask twice, the
+        // second time with more patience. If it still doesn't answer, send the print anyway: the
+        // Mac's print system waits for the printer much longer than this check does, and a job
+        // that really can't get through is caught by the stuck-job check in the status pill.
         guard let uri = CUPS.networkURI(forDeviceURI: device),
-              let report = CUPS.report(uri: uri) else {
-            return Found(problems: [unreachable])
+              let report = CUPS.report(uri: uri) ?? CUPS.report(uri: uri, timeoutMs: 10000) else {
+            return Found(note: "The printer didn't answer the pre-print check (it may be asleep), so the print was sent without it.")
         }
         var out = Found(problems: problems(report.reasons))
         if checkPaper { out.paper = paperMismatch(report, sheet: sheet, useCM: useCM) }
