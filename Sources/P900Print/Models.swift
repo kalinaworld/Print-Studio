@@ -500,6 +500,8 @@ enum PaperCatalog {
             func has(_ k: String) -> Bool { rr.contains(k) }
             if has("polarmatte") || has("premiummatte") || has("riverlinen") || has("papercanvas") { return presMatte }
             if has("aurora") { return velvet }
+            // Palo Duro Smooth Rag and Etching are matte cotton papers (matte black ink), not luster.
+            if has("paloduro") && (has("smooth") || has("etching") || has("rag")) { return velvet }
             if has("arcticpolarluster") || has("bigbend") || has("paloduro") || has("polarlustermetallic")
                 || has("ultraprosatin40") { return luster }
             if has("pecosgloss") || has("ultraprogloss") { return glossy }
