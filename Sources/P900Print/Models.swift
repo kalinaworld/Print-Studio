@@ -489,6 +489,12 @@ enum PaperCatalog {
             if match("_MK_", base) != nil { return velvet }
         }
 
+        // Hahnemühle profiles renamed by hand ("Hannemuele_PhotoRag"): same rule, glossy papers by name.
+        if match("hahnem|hannem|hahnemuehle", base) != nil, match("^HFA", base) == nil {
+            if match("baryta|pearl|satin|gloss|lustre|luster|metallic", base) != nil { return baryta }
+            return velvet
+        }
+
         // Red River: "RR <Paper> Ep<printer> [MK|PK]", with abbreviations spelled out before matching.
         if base.uppercased().hasPrefix("RR ") {
             var p = String(base.dropFirst(3))
