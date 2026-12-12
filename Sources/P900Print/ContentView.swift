@@ -78,7 +78,7 @@ struct ContentView: View {
                     Divider()
                     Toggle("Show Date Photo Taken", isOn: $s.showDateTaken)
                     Toggle("Warn When Printer Paper Setting Differs", isOn: $s.checkPaperSize)
-                    Button("Show Log") { s.tab = .log }
+                    Button(s.tab == .log ? "Hide Log" : "Show Log") { s.toggleLog() }
                         .keyboardShortcut("l", modifiers: .command)
                 } label: {
                     Image(systemName: s.palette.safelight ? "moon.fill" : "sun.max")

@@ -42,7 +42,14 @@ struct PrintSession: Identifiable {
 final class AppState: ObservableObject {
     static let shared = AppState()
 
-    @Published var tab: AppTab = .print
+    @Published var tab: AppTab = .print {
+        didSet { if tab == .log, oldValue != .log { logReturnTab = oldValue } }
+    }
+    /// The tab the log was opened from, so Done goes back there.
+    var logReturnTab: AppTab = .print
+
+    /// Shows the log, or goes back to the tab it was opened from.
+    func toggleLog() { tab = tab == .log ? logReturnTab : .log }
     @Published var themeChoice: ThemeChoice = .room {
         didSet { UserDefaults.standard.set(themeChoice.rawValue, forKey: "theme") }
     }
