@@ -421,6 +421,8 @@ enum PaperCatalog {
         if n.contains("baryta") { return "157" }
         if n.contains("luster") || n.contains("lustre") { return "27" }
         if n.contains("canvassatin") { return "153" }
+        // Red River publishes Luster for its satin papers (UltraPro Satin); Arctic Polar Satin is no longer listed.
+        if n.hasPrefix("rr ") && n.contains("satin") { return "27" }
         if n.contains("canvasmatte") { return "155" }
         if n.contains("washi") { return "181" }
         if n.contains("watercolor") { return "17" }
@@ -501,10 +503,13 @@ enum PaperCatalog {
             if has("polarmatte") || has("premiummatte") || has("riverlinen") || has("papercanvas") { return presMatte }
             if has("aurora") { return velvet }
             // Palo Duro Smooth Rag and Etching are matte cotton papers (matte black ink), not luster.
-            if has("paloduro") && (has("smooth") || has("etching") || has("rag")) { return velvet }
+            if has("paloduro") && !has("softgloss") && (has("smooth") || has("etching") || has("rag")) { return velvet }
+            if has("trinityriver") { return velvet }
+            if has("hanji") || has("colorjet") { return presMatte }
+            if has("adhesivematte") { return "2" }   // Presentation Paper Matte
             if has("arcticpolarluster") || has("bigbend") || has("paloduro") || has("polarlustermetallic")
-                || has("ultraprosatin40") { return luster }
-            if has("pecosgloss") || has("ultraprogloss") { return glossy }
+                || has("ultraprosatin") || has("ultraproluster") || has("ultraprosemiglossduo") { return luster }
+            if has("pecosgloss") || has("ultraprogloss") || has("polarglossmetallic") { return glossy }
         }
         return nil
     }
