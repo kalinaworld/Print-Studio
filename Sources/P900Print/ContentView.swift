@@ -253,16 +253,36 @@ struct PagePreview: View {
 
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.white)
-            Image(nsImage: image)
-                .resizable()
-                .frame(width: r.width * scale, height: r.height * scale)
-                .offset(x: r.minX * scale, y: (CGFloat(layout.pageH) - r.maxY) * scale)
-            if let m = mask {
-                Image(nsImage: m)
+            if let c = layout.clip {
+                // Fill: the photo is drawn at full size inside a window that crops it, like the print.
+                ZStack(alignment: .topLeading) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .frame(width: r.width * scale, height: r.height * scale)
+                        .offset(x: (r.minX - c.minX) * scale, y: (c.maxY - r.maxY) * scale)
+                    if let m = mask {
+                        Image(nsImage: m)
+                            .resizable()
+                            .frame(width: r.width * scale, height: r.height * scale)
+                            .offset(x: (r.minX - c.minX) * scale, y: (c.maxY - r.maxY) * scale)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(width: c.width * scale, height: c.height * scale, alignment: .topLeading)
+                .clipped()
+                .offset(x: c.minX * scale, y: (CGFloat(layout.pageH) - c.maxY) * scale)
+            } else {
+                Image(nsImage: image)
                     .resizable()
                     .frame(width: r.width * scale, height: r.height * scale)
                     .offset(x: r.minX * scale, y: (CGFloat(layout.pageH) - r.maxY) * scale)
-                    .allowsHitTesting(false)
+                if let m = mask {
+                    Image(nsImage: m)
+                        .resizable()
+                        .frame(width: r.width * scale, height: r.height * scale)
+                        .offset(x: r.minX * scale, y: (CGFloat(layout.pageH) - r.maxY) * scale)
+                        .allowsHitTesting(false)
+                }
             }
             if !layout.bleed {
                 Rectangle()
@@ -547,7 +567,13 @@ struct ControlsPane: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    if s.mode == .fit || s.mode == .custom {
+                    if s.mode == .fill {
+                        Text("Covers the space inside the border and crops the rest. The buttons below pick which part is kept.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if s.mode == .fit || s.mode == .fill || s.mode == .custom {
                         Picker("", selection: $s.vAlign) {
                             ForEach(VAlign.allCases) { v in
                                 Text(v.label).tag(v)

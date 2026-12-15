@@ -301,7 +301,7 @@ final class PrintStats: ObservableObject {
         if let r = resultText.range(of: "request id is ") {
             jobID = String(resultText[r.upperBound...].prefix { !$0.isWhitespace })
         }
-        let area = Double(job.layout.rect.width * job.layout.rect.height) / 5184.0
+        let area = Double(job.layout.printed.width * job.layout.printed.height) / 5184.0
         var rec = PrintRecord(date: Date(),
                               title: job.imageURL.displayName,
                               paper: job.paper.name, mediaCode: job.paper.mediaCode,

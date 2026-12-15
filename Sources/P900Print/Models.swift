@@ -4,11 +4,12 @@ import CoreGraphics
 // MARK: - Simple enums
 
 enum LayoutMode: String, CaseIterable, Identifiable {
-    case fit, bleed, custom, half
+    case fit, fill, bleed, custom, half
     var id: String { rawValue }
     var label: String {
         switch self {
         case .fit: return "Fit"
+        case .fill: return "Fill"
         case .bleed: return "Full bleed"
         case .custom: return "Custom"
         case .half: return "Half sheet"
@@ -142,6 +143,10 @@ struct LayoutResult {
     var cropMarks: Bool
     var markScale: Double   // crop mark size for this sheet
     var halfMaxLong: Double? = nil  // half-sheet mode: longest photo edge that fits the half, points
+    var clip: CGRect? = nil         // fill mode: the window the photo is cropped to; the photo itself spills past it
+
+    /// The part of the photo that ends up on paper.
+    var printed: CGRect { clip ?? rect }
 }
 
 enum LayoutEngine {
@@ -203,6 +208,7 @@ enum LayoutEngine {
         var rect: CGRect
         var other: CGRect? = nil
         var halfMaxLong: Double? = nil
+        var clip: CGRect? = nil
         let b = bleed ? 0 : min(max(borderInches, 0), maxBorderInches) * 72   // white border around the photo, points
 
         switch mode {
@@ -215,6 +221,21 @@ enum LayoutEngine {
                 w = h * aspect
             }
             rect = place(w, h, in: avail, hAlign: hAlign, vAlign: vAlign)
+
+        case .fill:
+            // Like full bleed, but the photo covers the area inside the margins and border instead of the
+            // whole sheet. The alignment picks which part is kept: Left keeps the left edge, and so on.
+            let window = printable(sheet.margin + markInset + b)
+            var w = Double(window.width)
+            var h = w / aspect
+            if h < Double(window.height) {
+                h = Double(window.height)
+                w = h * aspect
+            }
+            let x = Double(window.minX) + (Double(window.width) - w) * hAlign.factor
+            let y = Double(window.minY) + (Double(window.height) - h) * vAlign.factor
+            rect = CGRect(x: x, y: y, width: w, height: h)
+            clip = window
 
         case .bleed:
             var w = pageW
@@ -279,9 +300,9 @@ enum LayoutEngine {
 
         return LayoutResult(canvasW: canvasW, canvasH: canvasH, pageW: pageW, pageH: pageH,
                             landscape: landscape, bleed: bleed, margin: sheet.margin,
-                            rect: rect, trim: rect.insetBy(dx: CGFloat(-b), dy: CGFloat(-b)),
+                            rect: rect, trim: (clip ?? rect).insetBy(dx: CGFloat(-b), dy: CGFloat(-b)),
                             otherCell: other, cropMarks: marks, markScale: sheet.markScale,
-                            halfMaxLong: halfMaxLong)
+                            halfMaxLong: halfMaxLong, clip: clip)
     }
 
     /// Puts a w x h box inside avail using the alignment. If the box is bigger than the space, it is centered.

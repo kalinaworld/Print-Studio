@@ -528,18 +528,22 @@ final class AppState: ObservableObject {
             return s + "."
         }
         guard let l = layout else { return "Open or drop an image to begin." }
-        let w = l.rect.width / 72
-        let h = l.rect.height / 72
-        let ppi = Double(pixelSize.width) / max(Double(w), 0.01)
+        let w = l.printed.width / 72
+        let h = l.printed.height / 72
+        // The photo's own drawn size sets its resolution, even where Fill crops part of it off.
+        let ppi = Double(pixelSize.width) / max(Double(l.rect.width / 72), 0.01)
         var s = String(format: "Prints %.2f × %.2f %@", Double(w) * unitFactor, Double(h) * unitFactor, unitName)
         // Final size once trimmed at the outer edge of the white border.
-        if l.trim.width > l.rect.width + 0.01 {
+        if l.trim.width > l.printed.width + 0.01 {
             s += String(format: ", %.2f × %.2f %@ with border",
                         Double(l.trim.width) / 72 * unitFactor, Double(l.trim.height) / 72 * unitFactor, unitName)
         }
         s += String(format: ", %.0f ppi", ppi)
         if ppi < 180 { s += ", low resolution" }
         if l.bleed { s += ", edges trimmed to fill the sheet" }
+        if let c = l.clip, l.rect.width > c.width + 0.5 || l.rect.height > c.height + 0.5 {
+            s += l.rect.width > c.width + 0.5 ? ", sides cropped to fill" : ", top and bottom cropped to fill"
+        }
         if mode == .half {
             s += ", other half left free"
             if let most = l.halfMaxLong, halfSize * 72 > most + 0.5 {

@@ -91,7 +91,15 @@ enum PDFWriter {
             ctx.rotate(by: .pi / 2)
         }
         ctx.interpolationQuality = .high
-        ctx.draw(image, in: layout.rect)
+        if let clip = layout.clip {
+            // Fill: the photo is larger than its window, so crop it there.
+            ctx.saveGState()
+            ctx.clip(to: clip)
+            ctx.draw(image, in: layout.rect)
+            ctx.restoreGState()
+        } else {
+            ctx.draw(image, in: layout.rect)
+        }
 
         if layout.cropMarks && !layout.bleed {
             // Stroke in the same color space as the image so the marks take the same path to the printer.
