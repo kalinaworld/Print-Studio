@@ -18,6 +18,7 @@ struct PrintSession: Identifiable {
     var orientation: PaperOrientation = .auto
     var border: Double = 0
     var customScale: Double = 1
+    var customFrame: CGSize? = nil
     var halfSize: Double = 0
     var copies = 1
     var paperID = ""
@@ -110,6 +111,9 @@ final class AppState: ObservableObject {
         }
     }
     @Published var customScale: Double = 1
+    /// Custom with Keep ratio off: the print's width and height in inches. The photo covers this frame
+    /// and is dragged to pick the part kept. nil keeps the photo's own ratio, sized by customScale.
+    @Published var customFrame: CGSize? = nil
     /// Half sheet: the photo's long edge in inches. 0 fills the half.
     @Published var halfSize: Double = 0
     /// Midtone brightness for this photo, -50...50. Starts at 0 for every new photo.
@@ -391,7 +395,8 @@ final class AppState: ObservableObject {
                                     borderInches: border, customScale: customScale,
                                     hAlign: hAlign, vAlign: vAlign, half: halfPosition,
                                     cropMarks: cropMarks, halfLongInches: halfSize,
-                                    bottomMargin: driverSettings.bottomMargin, crop: crop)
+                                    bottomMargin: driverSettings.bottomMargin, crop: crop,
+                                    customFrame: customFrame)
     }
 
     /// Units for lengths shown in the controls. Everything is stored in inches.
@@ -522,7 +527,7 @@ final class AppState: ObservableObject {
         x.imageURL = imageURL; x.preview = preview; x.pixelSize = pixelSize
         x.sourceDPI = sourceDPI; x.sourceProfileName = sourceProfileName; x.dateTaken = dateTaken
         x.mode = mode; x.orientation = orientation; x.border = border
-        x.customScale = customScale; x.halfSize = halfSize; x.copies = copies
+        x.customScale = customScale; x.customFrame = customFrame; x.halfSize = halfSize; x.copies = copies
         x.paperID = paperID; x.sheetID = sheetID
         x.hAlign = hAlign; x.vAlign = vAlign; x.halfPosition = halfPosition; x.crop = crop
         x.cropMarks = cropMarks; x.brightness = brightness; x.contrast = contrast; x.saturation = saturation; x.logText = logText
@@ -535,7 +540,7 @@ final class AppState: ObservableObject {
         imageURL = x.imageURL; preview = x.preview; pixelSize = x.pixelSize
         sourceDPI = x.sourceDPI; sourceProfileName = x.sourceProfileName; dateTaken = x.dateTaken
         mode = x.mode; orientation = x.orientation; border = x.border
-        customScale = x.customScale; halfSize = x.halfSize; copies = x.copies
+        customScale = x.customScale; customFrame = x.customFrame; halfSize = x.halfSize; copies = x.copies
         if !x.paperID.isEmpty { paperID = x.paperID }
         sheetID = x.sheetID
         hAlign = x.hAlign; vAlign = x.vAlign; halfPosition = x.halfPosition; crop = x.crop
@@ -563,6 +568,7 @@ final class AppState: ObservableObject {
         mode = .fit
         orientation = .auto
         customScale = 1
+        customFrame = nil
         halfSize = 0
         crop = nil
         brightness = 0
@@ -682,6 +688,7 @@ final class AppState: ObservableObject {
                     self.sourceProfileName = profile
                     self.dateTaken = taken
                     self.customScale = 1
+                    self.customFrame = nil
                     self.halfSize = 0
                     self.crop = nil
                     self.brightness = 0
@@ -699,6 +706,7 @@ final class AppState: ObservableObject {
                     x.sourceProfileName = profile
                     x.dateTaken = taken
                     x.customScale = 1
+                    x.customFrame = nil
                     x.halfSize = 0
                     x.crop = nil
                     x.brightness = 0
@@ -790,6 +798,8 @@ final class AppState: ObservableObject {
     func currentSettings() -> [String: String] {
         ["paperID": paperID, "sheetID": sheetID, "orientation": orientation.rawValue,
          "mode": mode.rawValue, "border": String(border), "customScale": String(customScale),
+         "frameW": customFrame.map { String(Double($0.width)) } ?? "",
+         "frameH": customFrame.map { String(Double($0.height)) } ?? "",
          "halfSize": String(halfSize),
          "brightness": String(brightness), "contrast": String(contrast), "saturation": String(saturation),
          "hAlign": hAlign.rawValue, "vAlign": vAlign.rawValue, "half": halfPosition.rawValue,
@@ -809,6 +819,11 @@ final class AppState: ObservableObject {
         if let v = d["mode"], let m = LayoutMode(rawValue: v) { mode = m }
         if let v = d["border"], let x = Double(v) { border = x }
         if let v = d["customScale"], let x = Double(v), x > 0 { customScale = x }
+        if let w = d["frameW"].flatMap(Double.init), let h = d["frameH"].flatMap(Double.init), w > 0, h > 0 {
+            customFrame = CGSize(width: w, height: h)
+        } else {
+            customFrame = nil
+        }
         halfSize = max(d["halfSize"].flatMap { Double($0) } ?? 0, 0)
         if let v = d["brightness"], let x = Double(v) { brightness = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
         if let v = d["contrast"], let x = Double(v) { contrast = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }

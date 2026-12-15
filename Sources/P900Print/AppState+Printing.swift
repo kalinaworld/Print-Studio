@@ -149,7 +149,8 @@ extension AppState {
         let settings = LayoutSettings(mode: mode, orientation: orientation, border: border,
                                        customScale: customScale, hAlign: hAlign, vAlign: vAlign,
                                        half: halfPosition, cropMarks: cropMarks, halfSize: halfSize,
-                                       bottomMargin: driverSettings.bottomMargin, crop: crop)
+                                       bottomMargin: driverSettings.bottomMargin, crop: crop,
+                                       customFrame: customFrame)
         let job = PDFPrintJob(url: url, pages: pages, settings: settings, sheet: selectedSheet,
                               paper: paper, intent: intent, blackPoint: blackPoint,
                               tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,

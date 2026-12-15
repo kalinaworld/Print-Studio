@@ -15,14 +15,16 @@ struct PreviewPane: View {
                         PagePreview(layout: l, image: (s.softProof ? s.softProofImage : nil) ?? img,
                                     mask: s.showGamut ? s.gamutMask : nil,
                                     size: geo.size,
-                                    resize: s.mode == .custom
+                                    // Keep ratio off: the frame is set by W and H, so no corner handles; the photo is dragged instead.
+                                    resize: s.mode == .custom && s.customFrame == nil
                                         ? ResizeInfo(scale: s.customScale,
                                                      hCenter: s.hAlign == .center,
                                                      vCenter: s.vAlign == .middle,
                                                      onScale: { s.customScale = $0 })
-                                        : halfResize(l),
-                                    pan: s.mode.choice == .fill
-                                        ? PanInfo(crop: s.crop ?? CGPoint(x: s.hAlign.factor, y: s.vAlign.factor),
+                                        : (s.mode == .custom ? nil : halfResize(l)),
+                                    pan: s.mode.choice == .fill || (s.mode == .custom && s.customFrame != nil)
+                                        ? PanInfo(crop: s.crop ?? (s.mode == .custom ? CGPoint(x: 0.5, y: 0.5)
+                                                                                     : CGPoint(x: s.hAlign.factor, y: s.vAlign.factor)),
                                                   onCrop: { s.crop = $0 })
                                         : nil)
                     } else if let blocked = s.pdfBlockedURL {
@@ -201,7 +203,7 @@ struct PagePreview: View {
 }
 
 extension PagePreview {
-    /// Fill: dragging moves the photo inside its window. The crop factor changes by the drag over the
+    /// Fill, and Custom with Keep ratio off: dragging moves the photo inside its window. The crop factor changes by the drag over the
     /// part of the photo that is cut off (negative slack), so the photo follows the pointer.
     fileprivate func panGesture(scale: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 2)

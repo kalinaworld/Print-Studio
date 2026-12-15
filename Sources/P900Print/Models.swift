@@ -147,7 +147,7 @@ struct LayoutResult {
     var cropMarks: Bool
     var markScale: Double   // crop mark size for this sheet
     var halfMaxLong: Double? = nil  // half-sheet mode: longest photo edge that fits the half, points
-    var clip: CGRect? = nil         // fill mode: the window the photo is cropped to; the photo itself spills past it
+    var clip: CGRect? = nil         // Fill, and Custom with Keep ratio off: the window the photo is cropped to; the photo itself spills past it
 
     /// The part of the photo that ends up on paper.
     var printed: CGRect { clip ?? rect }
@@ -177,7 +177,8 @@ enum LayoutEngine {
                         cropMarks: Bool,
                         halfLongInches: Double = 0,
                         bottomMargin: Double = 0,
-                        crop: CGPoint? = nil) -> LayoutResult {
+                        crop: CGPoint? = nil,
+                        customFrame: CGSize? = nil) -> LayoutResult {
         // Fill: where the photo sits in its window, 0...1 across and up (0.5 = centered, x 0 keeps the
         // left edge, y 1 keeps the top). Set by dragging the photo; nil follows the alignment buttons.
         let cropX = crop.map { min(max(Double($0.x), 0), 1) } ?? hAlign.factor
@@ -263,13 +264,33 @@ enum LayoutEngine {
             rect = CGRect(x: (pageW - w) * cropX, y: (pageH - h) * cropY, width: w, height: h)
 
         case .custom:
-            let w = pw / useDPI * 72 * max(customScale, 0.01)
-            let h = ph / useDPI * 72 * max(customScale, 0.01)
             let m = sheet.margin + markInset
             // Not clamped to 1 like the others: a negative size lets place() center an oversized photo as before.
             let avail = extra > 0 ? printable(m) : CGRect(x: m, y: m, width: pageW - 2 * m, height: pageH - 2 * m)
-            let t = place(w + 2 * b, h + 2 * b, in: avail, hAlign: hAlign, vAlign: vAlign)
-            rect = t.insetBy(dx: CGFloat(b), dy: CGFloat(b))
+            if let f = customFrame, f.width > 0, f.height > 0 {
+                // Keep ratio off: the frame is the size typed in, and the photo covers it like Fill.
+                // The alignment places the frame on the sheet; dragging picks the part kept (centered until then).
+                let fw = Double(f.width) * 72
+                let fh = Double(f.height) * 72
+                let window = place(fw + 2 * b, fh + 2 * b, in: avail, hAlign: hAlign, vAlign: vAlign)
+                    .insetBy(dx: CGFloat(b), dy: CGFloat(b))
+                var w = fw
+                var h = w / aspect
+                if h < fh {
+                    h = fh
+                    w = h * aspect
+                }
+                let cx = crop.map { min(max(Double($0.x), 0), 1) } ?? 0.5
+                let cy = crop.map { min(max(Double($0.y), 0), 1) } ?? 0.5
+                rect = CGRect(x: Double(window.minX) + (fw - w) * cx, y: Double(window.minY) + (fh - h) * cy,
+                              width: w, height: h)
+                clip = window
+            } else {
+                let w = pw / useDPI * 72 * max(customScale, 0.01)
+                let h = ph / useDPI * 72 * max(customScale, 0.01)
+                let t = place(w + 2 * b, h + 2 * b, in: avail, hAlign: hAlign, vAlign: vAlign)
+                rect = t.insetBy(dx: CGFloat(b), dy: CGFloat(b))
+            }
 
         case .half:
             let gap = marks ? halfGapWithMarks(markScale: sheet.markScale) : halfGap

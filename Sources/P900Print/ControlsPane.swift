@@ -113,11 +113,13 @@ struct ControlsPane: View {
                         }
                     }
                     if s.mode == .custom {
-                        HStack {
-                            Text("Scale")
-                            TextField("100", value: scaleBinding, format: numberFormat)
-                                .frame(width: 70)
-                            Text("%")
+                        if s.customFrame == nil {
+                            HStack {
+                                Text("Scale")
+                                TextField("100", value: scaleBinding, format: numberFormat)
+                                    .frame(width: 70)
+                                Text("%")
+                            }
                         }
                         HStack {
                             Text("W")
@@ -127,6 +129,14 @@ struct ControlsPane: View {
                             TextField("", value: heightBinding, format: numberFormat)
                                 .frame(width: 60)
                             Text(s.unitName)
+                            Spacer(minLength: 0)
+                            Toggle("Keep ratio", isOn: keepRatioBinding)
+                        }
+                        if s.customFrame != nil {
+                            Text("The photo covers this size and the rest is cropped. Drag the photo to pick which part is kept.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     if s.mode == .half {
@@ -165,7 +175,7 @@ struct ControlsPane: View {
                         // After the photo was dragged (Fill), no button shows as chosen; pressing one snaps to it.
                         let dragged = s.crop != nil && s.mode.choice == .fill
                         Picker("", selection: Binding<VAlign?>(get: { dragged ? nil : s.vAlign },
-                                                               set: { if let v = $0 { s.vAlign = v; s.crop = nil } })) {
+                                                               set: { if let v = $0 { s.vAlign = v; if s.mode != .custom { s.crop = nil } } })) {
                             ForEach(VAlign.allCases) { v in
                                 Text(v.label).tag(Optional(v))
                             }
@@ -173,7 +183,7 @@ struct ControlsPane: View {
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         Picker("", selection: Binding<HAlign?>(get: { dragged ? nil : s.hAlign },
-                                                               set: { if let h = $0 { s.hAlign = h; s.crop = nil } })) {
+                                                               set: { if let h = $0 { s.hAlign = h; if s.mode != .custom { s.crop = nil } } })) {
                             ForEach(HAlign.allCases) { h in
                                 Text(h.label).tag(Optional(h))
                             }
@@ -475,19 +485,46 @@ struct ControlsPane: View {
         return s.useCM ? String(format: "%.1f cm", inches * 2.54) : String(format: "%.2g in", inches)
     }
 
+    /// The photo's size at the current scale, inches.
+    private var scaledSize: CGSize {
+        CGSize(width: Double(s.pixelSize.width) / max(s.sourceDPI, 1) * s.customScale,
+               height: Double(s.pixelSize.height) / max(s.sourceDPI, 1) * s.customScale)
+    }
+
+    /// Off: W and H are set apart and the photo is cropped to them, starting from its current size.
+    /// Back on: the photo returns to its own ratio, as wide as the frame was.
+    private var keepRatioBinding: Binding<Bool> {
+        Binding(get: { s.customFrame == nil },
+                set: { keep in
+                    if keep {
+                        if let f = s.customFrame, s.pixelSize.width > 0 {
+                            s.customScale = Double(f.width) * s.sourceDPI / Double(s.pixelSize.width)
+                        }
+                        s.customFrame = nil
+                    } else {
+                        s.customFrame = scaledSize
+                    }
+                    s.crop = nil
+                })
+    }
+
     private var widthBinding: Binding<Double> {
-        Binding(get: { Double(s.pixelSize.width) / max(s.sourceDPI, 1) * s.customScale * s.unitFactor },
+        Binding(get: { Double(s.customFrame?.width ?? scaledSize.width) * s.unitFactor },
                 set: { v in
-                    if v > 0, s.pixelSize.width > 0 {
+                    if v > 0, let f = s.customFrame {
+                        s.customFrame = CGSize(width: v / s.unitFactor, height: f.height)
+                    } else if v > 0, s.pixelSize.width > 0 {
                         s.customScale = (v / s.unitFactor) * s.sourceDPI / Double(s.pixelSize.width)
                     }
                 })
     }
 
     private var heightBinding: Binding<Double> {
-        Binding(get: { Double(s.pixelSize.height) / max(s.sourceDPI, 1) * s.customScale * s.unitFactor },
+        Binding(get: { Double(s.customFrame?.height ?? scaledSize.height) * s.unitFactor },
                 set: { v in
-                    if v > 0, s.pixelSize.height > 0 {
+                    if v > 0, let f = s.customFrame {
+                        s.customFrame = CGSize(width: f.width, height: v / s.unitFactor)
+                    } else if v > 0, s.pixelSize.height > 0 {
                         s.customScale = (v / s.unitFactor) * s.sourceDPI / Double(s.pixelSize.height)
                     }
                 })

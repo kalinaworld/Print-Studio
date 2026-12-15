@@ -105,4 +105,44 @@ final class LayoutTests: XCTestCase {
         let turned = layout(.fill, pixels: wide, orientation: .landscape, bottomMargin: 56.6)
         XCTAssertEqual(edges(turned)[0], 56.6, accuracy: 0.05)
     }
+
+    // MARK: Custom with Keep ratio off
+
+    private func framed(_ frame: CGSize, pixels: CGSize, border: Double = 0, h: HAlign = .center, v: VAlign = .middle,
+                        crop: CGPoint? = nil) -> LayoutResult {
+        withPrinter(.et8550) {
+            let letter = Printer.sheets.first { $0.id == "letter" }!
+            return LayoutEngine.compute(sheet: letter, mode: .custom, orientation: .portrait, pixels: pixels, dpi: 300,
+                                        borderInches: border, customScale: 1, hAlign: h, vAlign: v, half: .top,
+                                        cropMarks: false, crop: crop, customFrame: frame)
+        }
+    }
+
+    func testCustomFramePrintsTheTypedSizeAndCoversIt() {
+        // A 2:3 photo in a 5 x 5 in frame: the frame is what prints, the photo covers it and spills top and bottom.
+        let l = framed(CGSize(width: 5, height: 5), pixels: tall)
+        XCTAssertEqual(l.printed.width, 360, accuracy: 0.01)
+        XCTAssertEqual(l.printed.height, 360, accuracy: 0.01)
+        XCTAssertEqual(l.rect.width, 360, accuracy: 0.01)
+        XCTAssertEqual(l.rect.height, 540, accuracy: 0.01)
+        // Centered on the sheet and, until dragged, centered in the frame.
+        XCTAssertEqual(l.printed.midX, 306, accuracy: 0.01)
+        XCTAssertEqual(l.printed.midY, 396, accuracy: 0.01)
+        XCTAssertEqual(l.rect.midY, l.printed.midY, accuracy: 0.01)
+    }
+
+    func testCustomFrameDragAndAlignmentAreSeparate() {
+        // The alignment moves the frame on the sheet; the drag picks what's kept inside it.
+        let l = framed(CGSize(width: 5, height: 5), pixels: tall, h: .left, v: .top, crop: CGPoint(x: 0.5, y: 1))
+        XCTAssertEqual(Double(l.printed.minX), 8.4, accuracy: 0.05)
+        XCTAssertEqual(l.rect.maxY, l.printed.maxY, accuracy: 0.01)   // top of the photo kept
+        XCTAssertEqual(l.rect.midX, l.printed.midX, accuracy: 0.01)
+    }
+
+    func testCustomFrameBorderSitsAroundTheFrame() {
+        let l = framed(CGSize(width: 4, height: 6), pixels: wide, border: 0.5)
+        XCTAssertEqual(l.printed.width, 288, accuracy: 0.01)
+        XCTAssertEqual(l.trim.width, 288 + 72, accuracy: 0.01)
+        XCTAssertEqual(l.trim.height, 432 + 72, accuracy: 0.01)
+    }
 }
