@@ -154,6 +154,16 @@ the printer, and compares the colors. Uses no ink or paper. It works with any bu
 printer it is for and which driver options it sends, and uses that printer's Epson driver. Report goes to
 color-check.txt (color-check-et8550.txt for the ET-8550). Add a profile file name to check another paper.
 
+## Tests
+
+    swift test
+
+Checks what the app sends to the printer (every sheet, feed, borderless and quality, against each printer's PPD
+and a saved copy in Tests/PrintStudioTests/Fixtures), where the photo lands on the page, the paper media guesses
+and names, the sizes a new install starts with, and the resolution and crop warnings. Needs Xcode; build.sh
+does not. GitHub runs them on every push. After a deliberate change to the driver options, run
+`RECORD_FIXTURES=1 swift test` once and review the fixture diff before committing it.
+
 ## Test without wasting paper
 
 "Preview PDF" renders exactly what would be sent and opens it in Preview. Nothing is printed.

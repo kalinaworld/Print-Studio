@@ -22,5 +22,13 @@ let package = Package(
             dependencies: ["CLcms2", "CCups"],
             path: "Sources/P900Print"
         ),
+        // `swift test` (needs Xcode). build.sh only builds the app, so it still works with just the
+        // Command Line Tools.
+        .testTarget(
+            name: "PrintStudioTests",
+            dependencies: ["P900Print"],
+            path: "Tests/PrintStudioTests",
+            exclude: ["Fixtures"]
+        ),
     ]
 )
