@@ -53,7 +53,7 @@ struct ControlsPane: View {
                     }
                 }
                 .labelsHidden()
-                Button("Edit…") { s.openSettings(.papers) }
+                SettingsButton(title: "Edit…", tab: .papers)
                     .help("Choose which papers are listed and pair each with a printer media type")
             }
             if let p = s.selectedPaper {
@@ -90,7 +90,7 @@ struct ControlsPane: View {
                     .pickerStyle(.menu)
                     .labelsHidden()
                 }
-                Button("Sizes…") { s.openSettings(.sheets) }
+                SettingsButton(title: "Sizes…", tab: .sheets)
                     .help("Choose which sheet sizes are listed")
             }
             if !Printer.feeds.isEmpty {

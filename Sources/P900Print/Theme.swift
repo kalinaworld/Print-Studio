@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 enum ThemeChoice: String, CaseIterable {
     case room, safelight, auto
@@ -141,5 +142,37 @@ struct AnchorGrid: View {
         .padding(5)
         .background(RoundedRectangle(cornerRadius: 6).fill(s.palette.bg))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(s.palette.line, lineWidth: 1))
+    }
+}
+
+/// Opens the Settings window on one tab. macOS 14 and later ignore the old showSettingsWindow: action
+/// sent from a button, so this uses SwiftUI's openSettings there and keeps the action for macOS 13.
+struct SettingsButton: View {
+    @EnvironmentObject var s: AppState
+    let title: String
+    let tab: SettingsTab
+
+    var body: some View {
+        if #available(macOS 14, *) {
+            Modern(title: title, tab: tab)
+        } else {
+            Button(title) { s.openSettings(tab) }
+        }
+    }
+
+    @available(macOS 14, *)
+    private struct Modern: View {
+        @EnvironmentObject var s: AppState
+        @Environment(\.openSettings) private var openSettings
+        let title: String
+        let tab: SettingsTab
+
+        var body: some View {
+            Button(title) {
+                s.settingsTab = tab
+                openSettings()
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
     }
 }
