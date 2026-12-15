@@ -6,52 +6,13 @@ import ImageIO
 // MARK: - Ink constants
 
 enum Ink {
-    /// In the order the printer reports them over IPP (marker-names). The two blacks are always first.
-    static var names: [String] {
-        switch Printer.current {
-        case .p900: return ["Matte Black", "Photo Black", "Gray", "Light Gray", "Cyan",
-                            "Vivid Magenta", "Light Cyan", "Vivid Light Magenta", "Yellow", "Violet"]
-        case .et8550: return ["Matte Black", "Photo Black", "Cyan", "Yellow", "Magenta", "Gray"]   // MB PB C Y M GY
-        }
-    }
-    static var rgb: [(Double, Double, Double)] {
-        switch Printer.current {
-        case .p900: return [
-            (0.20, 0.20, 0.20), (0.0, 0.0, 0.0), (0.60, 0.60, 0.60), (0.75, 0.75, 0.75),
-            (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-            (1.0, 0.95, 0.0), (0.18, 0.19, 0.57),
-        ]
-        case .et8550: return [
-            (0.20, 0.20, 0.20), (0.0, 0.0, 0.0), (0.0, 0.68, 0.94),
-            (1.0, 0.95, 0.0), (0.93, 0.0, 0.55), (0.60, 0.60, 0.60),
-        ]
-        }
-    }
-    /// Brighter versions of the swatches for drawing on the dark UI (the two blacks and Violet vanish otherwise).
-    static var display: [(Double, Double, Double)] {
-        switch Printer.current {
-        case .p900: return [
-            (0.42, 0.44, 0.47), (0.13, 0.13, 0.14), (0.60, 0.60, 0.60), (0.78, 0.78, 0.78),
-            (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-            (1.0, 0.95, 0.0), (0.32, 0.34, 0.85),
-        ]
-        case .et8550: return [
-            (0.42, 0.44, 0.47), (0.13, 0.13, 0.14), (0.0, 0.68, 0.94),
-            (1.0, 0.95, 0.0), (0.93, 0.0, 0.55), (0.70, 0.70, 0.70),
-        ]
-        }
-    }
-    /// The P900 prints with Matte Black on matte papers and Photo Black on glossy ones, and swaps between them.
-    /// The ET-8550 has both loaded all the time: pigment Matte Black for plain paper, envelopes and
-    /// documents, dye Photo Black for photo papers. Nothing is swapped or purged.
-    static var matteCodes: Set<String> {
-        switch Printer.current {
-        case .p900: return ["183", "53", "88", "17", "181", "14", "2", "155"]
-        case .et8550: return ["0", "142", "93", "187"]
-        }
-    }
-    /// Whether going between the two blacks costs ink, so the stats count the switches.
-    static var tracksBlackSwitches: Bool { Printer.current == .p900 }
+    /// The printer's cartridges, in the order it reports them over IPP. The two blacks are always first.
+    static var names: [String] { Printer.profile.inks.map(\.name) }
+    static var rgb: [(Double, Double, Double)] { Printer.profile.inks.map(\.rgb) }
+    /// Brighter versions of the swatches for drawing on the dark UI (the blacks and Violet vanish otherwise).
+    static var display: [(Double, Double, Double)] { Printer.profile.inks.map(\.display) }
+    static var matteCodes: Set<String> { Printer.profile.matteCodes }
+    static var tracksBlackSwitches: Bool { Printer.profile.tracksBlackSwitches }
     static func blackInk(forMedia code: String) -> String {
         matteCodes.contains(code) ? "Matte Black" : "Photo Black"
     }

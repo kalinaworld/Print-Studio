@@ -35,45 +35,72 @@ struct MediaType: Identifiable, Hashable {
     var id: String { code }
 }
 
-/// Everything that differs between printers. Each value switches on the printer the app was built for.
-enum Printer {
-    static var current: PrinterModel { AppConfig.printer }
+/// The two print quality choices, as one printer's driver names and codes them.
+struct QualityChoice {
+    let label: String
+    let code: String        // EPIJ_Qual
+    let note: String
+}
 
+/// An ink cartridge, in the order the printer reports them over IPP (marker-names).
+struct InkChannel {
+    let name: String
+    let rgb: (Double, Double, Double)       // swatch on paper
+    let display: (Double, Double, Double)   // brighter swatch for the dark UI
+}
+
+/// Everything that differs between printers, in one place. Adding a printer is adding one of these
+/// (and its case in PrinterModel), with the values from its installed Epson PPD.
+struct PrinterProfile {
     /// Short model name used in messages: "P900", "ET-8550".
-    static var model: String {
-        switch current {
-        case .p900: return "P900"
-        case .et8550: return "ET-8550"
-        }
-    }
-
+    let model: String
     /// Full name for headings.
-    static var fullName: String {
-        switch current {
-        case .p900: return "EPSON SC-P900"
-        case .et8550: return "EPSON ET-8550"
-        }
-    }
-
-    static var defaultQueue: String {
-        switch current {
-        case .p900: return "EPSON_SC_P900_Series"
-        case .et8550: return "EPSON_ET_8550_Series"
-        }
-    }
-
+    let fullName: String
+    let defaultQueue: String
     /// Text that identifies this printer's CUPS queue when the saved name is gone.
-    static var queueMatch: String {
-        switch current {
-        case .p900: return "p900"
-        case .et8550: return "8550"
-        }
-    }
-
+    let queueMatch: String
     /// EPIJ_Medi codes from the printer's PPD.
-    static var mediaTypes: [MediaType] {
-        switch current {
-        case .p900: return [
+    let mediaTypes: [MediaType]
+    /// Sheet sizes the driver can print. Which of them show in the app is a setting (Settings > Sheet Sizes).
+    let sheets: [SheetSize]
+    /// How much bigger than the paper a borderless page is drawn, on every side, points.
+    let borderlessExtra: Double
+    /// Paper feeds to choose from. Empty when the printer has one sheet path and nothing to pick.
+    let feeds: [PaperFeed]
+    /// Per-paper switches shown under Extras, and the note under them.
+    let extras: [PaperExtra]
+    let extrasNote: String
+    let maxQuality: QualityChoice
+    let highQuality: QualityChoice
+    /// Where Epson's own profiles for this printer are installed with the driver.
+    let epsonProfileFolder: String
+    /// The paper picked when nothing else has been chosen yet.
+    let defaultProfile: String
+    /// Words in a profile file name that mark it as made for another printer, so it starts hidden.
+    let otherPrinterHints: [String]
+    /// Words in a profile file name for papers that start hidden on this printer (canvas, plain paper).
+    let hiddenWords: [String]
+    /// First guess at the media type for a profile file.
+    let guessMedia: (_ file: String) -> String
+    /// Whether to refuse queues that don't use Epson's driver. An AirPrint queue for the same printer
+    /// ignores the media, quality and color options.
+    let requiresEpsonDriver: Bool
+    let inks: [InkChannel]
+    /// Media codes printed with Matte Black; the rest use Photo Black.
+    let matteCodes: Set<String>
+    /// Whether going between the two blacks costs ink (the printer swaps them), so the stats count it.
+    let tracksBlackSwitches: Bool
+    /// The lp options for a job: page size, paper path, media, quality, with the driver's color management off.
+    let driverOptions: (_ sheet: SheetSize, _ bleed: Bool, _ mediaCode: String, _ driver: DriverSettings) -> [(String, String)]
+}
+
+extension PrinterProfile {
+    static let p900 = PrinterProfile(
+        model: "P900",
+        fullName: "EPSON SC-P900",
+        defaultQueue: "EPSON_SC_P900_Series",
+        queueMatch: "p900",
+        mediaTypes: [
             MediaType(code: "183", name: "Fine Art Matte"),
             MediaType(code: "27", name: "Ultra Premium Photo Paper Luster"),
             MediaType(code: "157", name: "Baryta"),
@@ -89,39 +116,10 @@ enum Printer {
             MediaType(code: "153", name: "Canvas Satin"),
             MediaType(code: "155", name: "Canvas Matte"),
             MediaType(code: "106", name: "Proofing Paper White Semimatte"),
-        ]
-        case .et8550: return [
-            // Photo papers first. The ET-8550 driver has no luster or baryta setting.
-            MediaType(code: "13", name: "Epson Premium Glossy"),
-            MediaType(code: "15", name: "Epson Premium Semigloss"),
-            MediaType(code: "92", name: "Epson Ultra Glossy"),
-            MediaType(code: "145", name: "Photo Paper Glossy"),
-            MediaType(code: "53", name: "Velvet Fine Art Paper"),
-            MediaType(code: "12", name: "Epson Matte"),
-            MediaType(code: "2", name: "Epson Photo Quality Ink Jet"),
-            MediaType(code: "159", name: "Thick paper 1 (0.8 mm)"),
-            MediaType(code: "160", name: "Thick paper 2 (1.3 mm)"),
-            MediaType(code: "0", name: "Plain paper"),
-        ]
-        }
-    }
-
-    static func mediaName(_ code: String) -> String {
-        mediaTypes.first(where: { $0.code == code })?.name ?? "Media \(code)"
-    }
-
-    /// The driver's smallest white edge outside borderless, for notes: ", at least 3 mm".
-    static var marginNote: String { ", at least 3 mm (the printer's margin)" }
-
-    /// Pixels per inch the image is resampled to before color conversion.
-    static let targetPPI: Double = 360
-
-    /// Sheet sizes the driver can print. Which of them show in the app is a setting (Sheet > Edit).
-    static var sheets: [SheetSize] {
-        switch current {
-        case .p900: return [
+        ],
+        sheets: [
             // The P900's original four sizes show in every region, and A4 and A3 start hidden, so its
-            // Sheet picker is unchanged until they are turned on in Sheet > Edit.
+            // Sheet picker is unchanged until they are turned on in Settings > Sheet Sizes.
             SheetSize(id: "4x6", label: "4 × 6", metricLabel: "10 × 15 cm", ppdName: "EPKG", epijSize: "74",
                       paperW: 288, paperH: 432, margin: 8.4, markScale: 0.5),
             SheetSize(id: "letter", label: "8.5 × 11", metricLabel: "Letter", ppdName: "Letter", epijSize: "4",
@@ -134,112 +132,37 @@ enum Printer {
                       paperW: 932.6, paperH: 1369.2, margin: 8.4),
             SheetSize(id: "17x22", label: "17 × 22", metricLabel: "43 × 56 cm", ppdName: "EPUS_C", epijSize: "37",
                       paperW: 1224, paperH: 1584, margin: 8.4),
-        ]
-        case .et8550: return [
-            // Metric names are the driver's own ("10 x 15 cm (4 x 6 in)"), or the size rounded to a centimeter.
-            // Which sizes show at first depends on the Mac's region; Sheet > Edit changes it.
-            SheetSize(id: "4x6", label: "4 × 6", metricLabel: "10 × 15 cm", ppdName: "EPKG", epijSize: "74",
-                      paperW: 288, paperH: 432, margin: 8.4, markScale: 0.5, rearSlot: false),
-            SheetSize(id: "5x7", label: "5 × 7", metricLabel: "13 × 18 cm", ppdName: "EPPhotoPaper2L", epijSize: "76",
-                      paperW: 360, paperH: 504.4, margin: 8.4, markScale: 0.6, rearSlot: false),
-            SheetSize(id: "8x10", label: "8 × 10", metricLabel: "20 × 25 cm", ppdName: "EP8x10in", epijSize: "29",
-                      paperW: 576, paperH: 720, margin: 8.4, markScale: 0.75, shownIn: .imperial),
-            SheetSize(id: "letter", label: "8.5 × 11", metricLabel: "Letter", ppdName: "Letter", epijSize: "4",
-                      paperW: 612, paperH: 792, margin: 8.4, markScale: 0.75, shownIn: .imperial),
-            SheetSize(id: "a4", label: "A4", ppdName: "A4", epijSize: "1",
-                      paperW: 595.2, paperH: 841.8, margin: 8.4, markScale: 0.75, shownIn: .metric),
-            // The driver only knows these as custom sizes: no borderless version.
-            SheetSize(id: "11x14", label: "11 × 14", metricLabel: "28 × 36 cm", ppdName: nil, epijSize: nil,
-                      paperW: 792, paperH: 1008, margin: 8.4, borderless: false, shownIn: .imperial),
-            SheetSize(id: "a3", label: "A3", ppdName: "A3", epijSize: "0",
-                      paperW: 841.8, paperH: 1190.6, margin: 8.4, shownIn: .metric),
-            SheetSize(id: "12x18", label: "12 × 18", metricLabel: "30 × 46 cm", ppdName: nil, epijSize: nil,
-                      paperW: 864, paperH: 1296, margin: 8.4, borderless: false, shownIn: .imperial),
-            // The ET-8550 driver calls this size A3+.
-            SheetSize(id: "13x19", label: "13 × 19", metricLabel: "A3+", ppdName: "EP13x19", epijSize: "10",
-                      paperW: 932.6, paperH: 1369.2, margin: 8.4),
-        ]
-        }
-    }
-
-    /// How much bigger than the paper a borderless page is drawn, on every side, points.
-    /// The P900's "Borderless, Retain Size" pages are 14 pt larger. The ET-8550 driver enlarges the
-    /// page itself (its .NMgn sizes), so there the canvas is just the paper.
-    static var borderlessExtra: Double {
-        switch current {
-        case .p900: return 14
-        case .et8550: return 0
-        }
-    }
-
-    /// Paper feeds to choose from. Empty when the printer has one sheet path and nothing to pick.
-    static var feeds: [PaperFeed] {
-        switch current {
-        case .p900: return []
-        case .et8550: return PaperFeed.allCases
-        }
-    }
-
-    /// Per-paper switches shown under Extras.
-    static var extras: [PaperExtra] {
-        switch current {
-        case .p900: return [.overcoat, .glossSmooth, .bottomEdge, .highSpeed]
-        case .et8550: return [.thickPaper, .highSpeed]
-        }
-    }
-
-    static var extrasNote: String {
-        switch current {
-        case .p900: return "These change how much ink goes down, so a custom profile may match a little less closely. Off by default."
-        case .et8550: return "Turn on Thick paper if heavy sheets come out scuffed. Turning High speed off is slower but can look a little smoother."
-        }
-    }
-
-    /// Where Epson's own profiles for this printer are installed with the driver.
-    static var epsonProfileFolder: String {
-        switch current {
-        case .p900: return "/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2010HK2.profiles/Contents/Resources"
-        case .et8550: return "/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles/Contents/Resources"
-        }
-    }
-
-    /// The paper picked when nothing else has been chosen yet.
-    static var defaultProfile: String {
-        switch current {
-        case .p900: return "cifa_p900_ragphot310_m_bk.icc"
-        case .et8550: return "EPSON ET-8550 L8180 Series Premium Glossy.icc"
-        }
-    }
-
-    /// Words in a profile file name that mark it as made for another printer, so it starts hidden.
-    static var otherPrinterHints: [String] {
-        switch current {
-        case .p900: return ["8550", "et-8"]
-        case .et8550: return ["p900", "p700", "p800", "p600", "p400", "sc-p"]
-        }
-    }
-
-    /// Whether to refuse queues that don't use Epson's driver. An AirPrint queue for the same printer
-    /// ignores the media, quality and color options. Only the ET-8550 build checks, to leave the P900 as it was.
-    static var requiresEpsonDriver: Bool { current == .et8550 }
-
-    /// Rear Paper Feed Slot pages keep a 20 mm margin at the bottom (the PPD's ManuFeedBM20mm sizes).
-    static let rearSlotBottomMargin: Double = 56.6
-
-    /// True when the queue uses Epson's own driver rather than AirPrint.
-    static func queueUsesEpsonDriver(_ queue: String) -> Bool {
-        let ppd = "/etc/cups/ppd/\(queue).ppd"
-        guard let text = try? String(contentsOfFile: ppd, encoding: .isoLatin1) else { return false }
-        return text.contains("*OpenUI *EPIJ_Medi")
-    }
-
-    // MARK: Driver options
-
-    /// The lp options for a job: page size, paper path, media, quality, with the driver's color management off.
-    static func driverOptions(sheet: SheetSize, bleed: Bool, mediaCode: String,
-                              driver: DriverSettings) -> [(String, String)] {
-        switch current {
-        case .p900:
+        ],
+        // "Borderless, Retain Size" pages are 14 pt larger than the paper on every side.
+        borderlessExtra: 14,
+        feeds: [],
+        extras: [.overcoat, .glossSmooth, .bottomEdge, .highSpeed],
+        extrasNote: "These change how much ink goes down, so a custom profile may match a little less closely. Off by default.",
+        maxQuality: QualityChoice(label: "Max Quality", code: "52", note: "5760 dpi · best for final prints"),
+        highQuality: QualityChoice(label: "High Quality", code: "36", note: "1440 dpi · fast, still photo quality"),
+        epsonProfileFolder: "/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2010HK2.profiles/Contents/Resources",
+        defaultProfile: "cifa_p900_ragphot310_m_bk.icc",
+        otherPrinterHints: ["8550", "et-8"],
+        hiddenWords: ["canvas", "washi", "proofing", "_standard"],
+        guessMedia: PaperCatalog.guessP900Media,
+        // Left off for the P900, so it behaves as it always has.
+        requiresEpsonDriver: false,
+        inks: [
+            InkChannel(name: "Matte Black", rgb: (0.20, 0.20, 0.20), display: (0.42, 0.44, 0.47)),
+            InkChannel(name: "Photo Black", rgb: (0.0, 0.0, 0.0), display: (0.13, 0.13, 0.14)),
+            InkChannel(name: "Gray", rgb: (0.60, 0.60, 0.60), display: (0.60, 0.60, 0.60)),
+            InkChannel(name: "Light Gray", rgb: (0.75, 0.75, 0.75), display: (0.78, 0.78, 0.78)),
+            InkChannel(name: "Cyan", rgb: (0.0, 0.68, 0.94), display: (0.0, 0.68, 0.94)),
+            InkChannel(name: "Vivid Magenta", rgb: (0.93, 0.0, 0.55), display: (0.93, 0.0, 0.55)),
+            InkChannel(name: "Light Cyan", rgb: (0.56, 0.85, 0.97), display: (0.56, 0.85, 0.97)),
+            InkChannel(name: "Vivid Light Magenta", rgb: (0.97, 0.68, 0.80), display: (0.97, 0.68, 0.80)),
+            InkChannel(name: "Yellow", rgb: (1.0, 0.95, 0.0), display: (1.0, 0.95, 0.0)),
+            InkChannel(name: "Violet", rgb: (0.18, 0.19, 0.57), display: (0.32, 0.34, 0.85)),
+        ],
+        // The P900 prints with Matte Black on matte papers and Photo Black on glossy ones, and swaps between them.
+        matteCodes: ["183", "53", "88", "17", "181", "14", "2", "155"],
+        tracksBlackSwitches: true,
+        driverOptions: { sheet, bleed, mediaCode, driver in
             // Front - Thick is the front feed path for thick fine art paper (Epson: paper over 0.5 mm).
             let name = sheet.ppdName ?? "Letter"
             let pageSize: String
@@ -269,8 +192,78 @@ enum Printer {
             if driver.glossSmooth { options.append(("EPIJ_AnGl", "1")) }   // Gloss Smoothing
             if driver.bottomEdge { options.append(("EPIJ_BEQP", "1")) }    // Bottom Edge Print Quality Priority
             return options
+        }
+    )
 
-        case .et8550:
+    static let et8550 = PrinterProfile(
+        model: "ET-8550",
+        fullName: "EPSON ET-8550",
+        defaultQueue: "EPSON_ET_8550_Series",
+        queueMatch: "8550",
+        mediaTypes: [
+            // Photo papers first. The ET-8550 driver has no luster or baryta setting.
+            MediaType(code: "13", name: "Epson Premium Glossy"),
+            MediaType(code: "15", name: "Epson Premium Semigloss"),
+            MediaType(code: "92", name: "Epson Ultra Glossy"),
+            MediaType(code: "145", name: "Photo Paper Glossy"),
+            MediaType(code: "53", name: "Velvet Fine Art Paper"),
+            MediaType(code: "12", name: "Epson Matte"),
+            MediaType(code: "2", name: "Epson Photo Quality Ink Jet"),
+            MediaType(code: "159", name: "Thick paper 1 (0.8 mm)"),
+            MediaType(code: "160", name: "Thick paper 2 (1.3 mm)"),
+            MediaType(code: "0", name: "Plain paper"),
+        ],
+        sheets: [
+            // Metric names are the driver's own ("10 x 15 cm (4 x 6 in)"), or the size rounded to a centimeter.
+            // Which sizes show at first depends on the Mac's region; Settings > Sheet Sizes changes it.
+            SheetSize(id: "4x6", label: "4 × 6", metricLabel: "10 × 15 cm", ppdName: "EPKG", epijSize: "74",
+                      paperW: 288, paperH: 432, margin: 8.4, markScale: 0.5, rearSlot: false),
+            SheetSize(id: "5x7", label: "5 × 7", metricLabel: "13 × 18 cm", ppdName: "EPPhotoPaper2L", epijSize: "76",
+                      paperW: 360, paperH: 504.4, margin: 8.4, markScale: 0.6, rearSlot: false),
+            SheetSize(id: "8x10", label: "8 × 10", metricLabel: "20 × 25 cm", ppdName: "EP8x10in", epijSize: "29",
+                      paperW: 576, paperH: 720, margin: 8.4, markScale: 0.75, shownIn: .imperial),
+            SheetSize(id: "letter", label: "8.5 × 11", metricLabel: "Letter", ppdName: "Letter", epijSize: "4",
+                      paperW: 612, paperH: 792, margin: 8.4, markScale: 0.75, shownIn: .imperial),
+            SheetSize(id: "a4", label: "A4", ppdName: "A4", epijSize: "1",
+                      paperW: 595.2, paperH: 841.8, margin: 8.4, markScale: 0.75, shownIn: .metric),
+            // The driver only knows these as custom sizes: no borderless version.
+            SheetSize(id: "11x14", label: "11 × 14", metricLabel: "28 × 36 cm", ppdName: nil, epijSize: nil,
+                      paperW: 792, paperH: 1008, margin: 8.4, borderless: false, shownIn: .imperial),
+            SheetSize(id: "a3", label: "A3", ppdName: "A3", epijSize: "0",
+                      paperW: 841.8, paperH: 1190.6, margin: 8.4, shownIn: .metric),
+            SheetSize(id: "12x18", label: "12 × 18", metricLabel: "30 × 46 cm", ppdName: nil, epijSize: nil,
+                      paperW: 864, paperH: 1296, margin: 8.4, borderless: false, shownIn: .imperial),
+            // The ET-8550 driver calls this size A3+.
+            SheetSize(id: "13x19", label: "13 × 19", metricLabel: "A3+", ppdName: "EP13x19", epijSize: "10",
+                      paperW: 932.6, paperH: 1369.2, margin: 8.4),
+        ],
+        // The driver enlarges a borderless page itself (its .NMgn sizes), so the canvas is just the paper.
+        borderlessExtra: 0,
+        feeds: PaperFeed.allCases,
+        extras: [.thickPaper, .highSpeed],
+        extrasNote: "Turn on Thick paper if heavy sheets come out scuffed. Turning High speed off is slower but can look a little smoother.",
+        maxQuality: QualityChoice(label: "Best Quality", code: "307", note: "Best · slowest, for final prints"),
+        highQuality: QualityChoice(label: "High Quality", code: "306", note: "High · faster, still photo quality"),
+        epsonProfileFolder: "/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles/Contents/Resources",
+        defaultProfile: "EPSON ET-8550 L8180 Series Premium Glossy.icc",
+        otherPrinterHints: ["p900", "p700", "p800", "p600", "p400", "sc-p"],
+        hiddenWords: ["standard", "canvas"],
+        guessMedia: PaperCatalog.guessET8550Media,
+        requiresEpsonDriver: true,
+        inks: [
+            // MB, PB, C, Y, M, GY as the printer reports them.
+            InkChannel(name: "Matte Black", rgb: (0.20, 0.20, 0.20), display: (0.42, 0.44, 0.47)),
+            InkChannel(name: "Photo Black", rgb: (0.0, 0.0, 0.0), display: (0.13, 0.13, 0.14)),
+            InkChannel(name: "Cyan", rgb: (0.0, 0.68, 0.94), display: (0.0, 0.68, 0.94)),
+            InkChannel(name: "Yellow", rgb: (1.0, 0.95, 0.0), display: (1.0, 0.95, 0.0)),
+            InkChannel(name: "Magenta", rgb: (0.93, 0.0, 0.55), display: (0.93, 0.0, 0.55)),
+            InkChannel(name: "Gray", rgb: (0.60, 0.60, 0.60), display: (0.70, 0.70, 0.70)),
+        ],
+        // Both blacks are loaded all the time: pigment Matte Black for plain paper, envelopes and documents,
+        // dye Photo Black for photo papers. Nothing is swapped or purged.
+        matteCodes: ["0", "142", "93", "187"],
+        tracksBlackSwitches: false,
+        driverOptions: { sheet, bleed, mediaCode, driver in
             let rearSlot = driver.feed == .rearSlot
             let pageSize: String
             if let name = sheet.ppdName {
@@ -297,6 +290,58 @@ enum Printer {
             if let size = sheet.epijSize { options.insert(("EPIJ_Size", size), at: 1) }
             return options
         }
+    )
+}
+
+/// The printer this app was built for, and the values that don't depend on it.
+enum Printer {
+    static var current: PrinterModel { AppConfig.printer }
+
+    static var profile: PrinterProfile {
+        switch current {
+        case .p900: return .p900
+        case .et8550: return .et8550
+        }
+    }
+
+    static var model: String { profile.model }
+    static var fullName: String { profile.fullName }
+    static var defaultQueue: String { profile.defaultQueue }
+    static var queueMatch: String { profile.queueMatch }
+    static var mediaTypes: [MediaType] { profile.mediaTypes }
+    static var sheets: [SheetSize] { profile.sheets }
+    static var borderlessExtra: Double { profile.borderlessExtra }
+    static var feeds: [PaperFeed] { profile.feeds }
+    static var extras: [PaperExtra] { profile.extras }
+    static var extrasNote: String { profile.extrasNote }
+    static var epsonProfileFolder: String { profile.epsonProfileFolder }
+    static var defaultProfile: String { profile.defaultProfile }
+    static var otherPrinterHints: [String] { profile.otherPrinterHints }
+    static var requiresEpsonDriver: Bool { profile.requiresEpsonDriver }
+
+    static func mediaName(_ code: String) -> String {
+        mediaTypes.first(where: { $0.code == code })?.name ?? "Media \(code)"
+    }
+
+    /// The driver's smallest white edge outside borderless, for notes: ", at least 3 mm".
+    static var marginNote: String { ", at least 3 mm (the printer's margin)" }
+
+    /// Pixels per inch the image is resampled to before color conversion.
+    static let targetPPI: Double = 360
+
+    /// Rear Paper Feed Slot pages keep a 20 mm margin at the bottom (the PPD's ManuFeedBM20mm sizes).
+    static let rearSlotBottomMargin: Double = 56.6
+
+    /// True when the queue uses Epson's own driver rather than AirPrint.
+    static func queueUsesEpsonDriver(_ queue: String) -> Bool {
+        let ppd = "/etc/cups/ppd/\(queue).ppd"
+        guard let text = try? String(contentsOfFile: ppd, encoding: .isoLatin1) else { return false }
+        return text.contains("*OpenUI *EPIJ_Medi")
+    }
+
+    static func driverOptions(sheet: SheetSize, bleed: Bool, mediaCode: String,
+                              driver: DriverSettings) -> [(String, String)] {
+        profile.driverOptions(sheet, bleed, mediaCode, driver)
     }
 }
 
@@ -426,27 +471,13 @@ enum PaperExtra: String, Identifiable {
 
 enum PrintQuality: String, CaseIterable {
     case high, max
-    var label: String {
-        switch Printer.current {
-        case .p900: return self == .max ? "Max Quality" : "High Quality"
-        case .et8550: return self == .max ? "Best Quality" : "High Quality"
-        }
-    }
+    private var choice: QualityChoice { self == .max ? Printer.profile.maxQuality : Printer.profile.highQuality }
+    var label: String { choice.label }
+    /// EPIJ_Qual.
+    var qual: String { choice.code }
+    var note: String { choice.note }
     /// P900 only: EPIJ_PrntMode.
     var prtMode: String { self == .max ? "4" : "3" }
-    /// EPIJ_Qual.
-    var qual: String {
-        switch Printer.current {
-        case .p900: return self == .max ? "52" : "36"
-        case .et8550: return self == .max ? "307" : "306"
-        }
-    }
-    var note: String {
-        switch Printer.current {
-        case .p900: return self == .max ? "5760 dpi · best for final prints" : "1440 dpi · fast, still photo quality"
-        case .et8550: return self == .max ? "Best · slowest, for final prints" : "High · faster, still photo quality"
-        }
-    }
 }
 
 /// Printer-side settings that travel with a job (everything the driver needs besides the page and media).

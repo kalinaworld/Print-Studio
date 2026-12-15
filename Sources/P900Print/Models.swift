@@ -438,10 +438,11 @@ enum PaperCatalog {
         return out
     }
 
-    /// First guess at the Epson media type for a profile. Editable in the app.
-    /// Uses the paper maker's published SC-P900 setting when there is one, and a guess by paper type otherwise.
-    static func guessMedia(for file: String) -> String {
-        if Printer.current == .et8550 { return guessET8550Media(for: file) }
+    /// First guess at the Epson media type for a profile, by the printer's own rules. Editable in the app.
+    static func guessMedia(for file: String) -> String { Printer.profile.guessMedia(file) }
+
+    /// SC-P900: the paper maker's published SC-P900 setting when there is one, a guess by paper type otherwise.
+    static func guessP900Media(for file: String) -> String {
         if let m = makerMedia(for: file) { return m }
         let n = file.lowercased()
         if n.contains("baryta") { return "157" }
@@ -576,12 +577,7 @@ enum PaperCatalog {
     static func guessHidden(for file: String) -> Bool {
         let n = file.lowercased()
         if Printer.otherPrinterHints.contains(where: { n.contains($0) }) { return true }
-        switch Printer.current {
-        case .p900:
-            return n.contains("canvas") || n.contains("washi") || n.contains("proofing") || n.contains("_standard")
-        case .et8550:
-            return n.contains("standard") || n.contains("canvas")
-        }
+        return Printer.profile.hiddenWords.contains { n.contains($0) }
     }
 
     static func build(overrides: [String: PaperOverride]) -> [PaperPreset] {
