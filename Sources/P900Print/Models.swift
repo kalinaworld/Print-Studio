@@ -380,7 +380,41 @@ enum PaperCatalog {
             let rest = String(base.dropFirst(3)).replacingOccurrences(of: " EpP900", with: "")
             return "Red River " + rest
         }
+        // Hahnemühle's own ET-8550 profiles: "HFA_EpsonET-8550_MK_PhotoRagMattBaryta"
+        if let r = base.range(of: #"^HFA_Epson[^_]*_(MK|PK)_"#, options: .regularExpression) {
+            return "Hahnemühle " + words(String(base[r.upperBound...]))
+        }
+        // Hahnemühle packs made for the ET-8500/8550: "ET85XX_HM_FA_Bamboo-Gloss-Baryta"
+        if let r = base.range(of: #"^ET85XX_HM_FA_"#, options: .regularExpression) {
+            return "Hahnemühle " + words(String(base[r.upperBound...]))
+        }
+        // Awagami washi: "KOZO THIN:THICK WHITE ET-8550 PPM" (a "/" in the file name shows as ":")
+        let upper = base.uppercased()
+        if upper.contains("KOZO") || upper.contains("UNRYU") {
+            let name = base.replacingOccurrences(of: #"\s*ET-?8550.*$"#, with: "", options: .regularExpression)
+                .replacingOccurrences(of: ":", with: "/")
+                .replacingOccurrences(of: #"\s*/\s*"#, with: " / ", options: .regularExpression)
+            return "Awagami " + name.lowercased().capitalized
+        }
         return base.replacingOccurrences(of: "_", with: " ")
+    }
+
+    /// "PhotoRagMattBaryta" or "Bamboo-Gloss-Baryta" -> "Photo Rag Matt Baryta", "Bamboo Gloss Baryta".
+    /// Papers that profile makers spell differently get Hahnemühle's own name, so they line up.
+    static func words(_ s: String) -> String {
+        let name = splitCamel(s.replacingOccurrences(of: "-", with: " "))
+        let hahnemuhleNames = ["Agave Sisal": "Agave", "Hemp Hanf": "Hemp",
+                               "Albrecht Duerer": "Albrecht Dürer", "Albrecht Durer": "Albrecht Dürer"]
+        return hahnemuhleNames[name] ?? name
+    }
+
+    /// Who made a profile, to tell apart two papers that end up with the same name.
+    static func source(of file: String) -> String {
+        let n = file.lowercased()
+        if n.hasPrefix("hfa_") { return "Hahnemühle profile" }
+        if n.hasPrefix("et85xx_") { return "ET-8500/8550 pack" }
+        if n.hasPrefix("epson") { return "Epson profile" }
+        return (file as NSString).deletingPathExtension
     }
 
     /// Print history stores the paper name, so records saved under an older, longer name
@@ -562,6 +596,11 @@ enum PaperCatalog {
                 mediaCode: o?.mediaCode ?? guessMedia(for: file),
                 hidden: o?.hidden ?? guessHidden(for: file)
             ))
+        }
+        // Two profiles for the same paper (Hahnemühle's own and a pack's): say where each comes from.
+        let counts = Dictionary(grouping: presets, by: \.name).mapValues(\.count)
+        for i in presets.indices where (counts[presets[i].name] ?? 0) > 1 {
+            presets[i].name += " (\(source(of: presets[i].id)))"
         }
         presets.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         return presets
