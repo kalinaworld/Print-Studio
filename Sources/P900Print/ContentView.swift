@@ -209,28 +209,32 @@ struct PreviewPane: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
             }
-            Text(s.summary)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.bottom, (s.sizeNote == nil && s.gamutLegend == nil && s.proofLegend == nil) ? 10 : 0)
-            if let note = s.sizeNote {
-                Text(note)
+            // Lines under the preview wrap inside the pane instead of running past its edges.
+            VStack(spacing: 4) {
+                Text(s.summary)
                     .font(.callout)
-                    .foregroundStyle(Color.orange)
-                    .padding(.bottom, (s.gamutLegend == nil && s.proofLegend == nil) ? 10 : 0)
-            }
-            if let proofLegend = s.proofLegend {
-                Text(proofLegend)
-                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.bottom, s.gamutLegend == nil ? 10 : 0)
+                if let note = s.sizeNote {
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(Color.orange)
+                }
+                if let proofLegend = s.proofLegend {
+                    Text(proofLegend)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let legend = s.gamutLegend {
+                    Text(legend)
+                        .font(.caption)
+                        .foregroundStyle(Color(hex: 0xFF4DFF))
+                }
             }
-            if let legend = s.gamutLegend {
-                Text(legend)
-                    .font(.caption)
-                    .foregroundStyle(Color(hex: 0xFF4DFF))
-                    .padding(.bottom, 10)
-            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 10)
         }
         .background(s.palette.pane)
     }
