@@ -593,7 +593,13 @@ enum PaperCatalog {
                 hidden: o?.hidden ?? guessHidden(for: file)
             ))
         }
-        // Two profiles for the same paper (Hahnemühle's own and a pack's): say where each comes from.
+        return labelDuplicates(presets)
+    }
+
+    /// Two profiles for the same paper (Hahnemühle's own and a pack's) say where each comes from,
+    /// and the list is sorted by name.
+    static func labelDuplicates(_ list: [PaperPreset]) -> [PaperPreset] {
+        var presets = list
         let counts = Dictionary(grouping: presets, by: \.name).mapValues(\.count)
         for i in presets.indices where (counts[presets[i].name] ?? 0) > 1 {
             presets[i].name += " (\(source(of: presets[i].id)))"

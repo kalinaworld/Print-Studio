@@ -454,38 +454,16 @@ final class AppState: ObservableObject {
     }
 
     /// Fill, bordered or borderless: how much of the photo's width or height falls outside its window.
-    var fillCrop: (share: Double, wide: Bool)? {
+    var fillCrop: SizeCheck.Crop? {
         guard !isPDF, let l = layout, mode.choice == .fill else { return nil }
-        let window = l.clip ?? CGRect(x: 0, y: 0, width: l.pageW, height: l.pageH)
-        let cutW = max(1 - Double(window.width / max(l.rect.width, 1)), 0)
-        let cutH = max(1 - Double(window.height / max(l.rect.height, 1)), 0)
-        return cutW >= cutH ? (cutW, true) : (cutH, false)
+        return SizeCheck.fillCrop(l)
     }
 
     /// Size problems shown in orange under the preview: low resolution, a heavy Fill crop.
-    var sizeNote: String? {
-        var notes: [String] = []
-        if let ppi = printPPI, ppi < 180 {
-            notes.append(ppi < 150 ? "Low resolution: may look soft or show pixels" : "A bit low on resolution for close viewing")
-        }
-        if let c = fillCrop, c.share > 0.25 {
-            notes.append(String(format: "Fill cuts off %.0f%% of the photo's %@", c.share * 100, c.wide ? "width" : "height"))
-        }
-        return notes.isEmpty ? nil : notes.joined(separator: " · ")
-    }
+    var sizeNote: String? { SizeCheck.note(ppi: printPPI, crop: fillCrop) }
 
     /// What to ask about before printing, or nil: under 150 ppi, or Fill cutting more than a quarter.
-    var sizeWarning: String? {
-        var lines: [String] = []
-        if let ppi = printPPI, ppi < 150 {
-            lines.append(String(format: "This photo prints at %.0f ppi at this size, so it may look soft or show pixels. A smaller size or a larger file would look sharper.", ppi))
-        }
-        if let c = fillCrop, c.share > 0.25 {
-            lines.append(String(format: "Fill cuts off %.0f%% of the photo's %@ to cover the %@. Fit keeps the whole photo.",
-                                c.share * 100, c.wide ? "width" : "height", mode == .bleed ? "sheet" : "space inside the border"))
-        }
-        return lines.isEmpty ? nil : lines.joined(separator: "\n\n")
-    }
+    var sizeWarning: String? { SizeCheck.warning(ppi: printPPI, crop: fillCrop, borderless: mode == .bleed) }
 
     // MARK: Loading images
 

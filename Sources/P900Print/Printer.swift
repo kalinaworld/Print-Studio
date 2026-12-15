@@ -295,7 +295,9 @@ extension PrinterProfile {
 
 /// The printer this app was built for, and the values that don't depend on it.
 enum Printer {
-    static var current: PrinterModel { AppConfig.printer }
+    /// Tests set this to check each printer; the app always uses the one it was built for.
+    static var override: PrinterModel?
+    static var current: PrinterModel { override ?? AppConfig.printer }
 
     static var profile: PrinterProfile {
         switch current {
@@ -368,7 +370,9 @@ struct SheetSize: Identifiable {
     static var metric = false
 
     /// Whether this Mac's region uses metric, for the first list of sizes and the first Units choice.
-    static var regionIsMetric: Bool { Locale.current.measurementSystem != .us }
+    static var regionIsMetric: Bool { regionOverride ?? (Locale.current.measurementSystem != .us) }
+    /// Tests set this to check metric and US defaults.
+    static var regionOverride: Bool?
 
     /// The size a new print starts on: A4 on a metric Mac when the printer has it, 8.5 × 11 otherwise.
     static var startID: String {
