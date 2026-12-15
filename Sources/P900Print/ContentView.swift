@@ -814,10 +814,7 @@ struct ControlsPane: View {
 
                 DisclosureGroup("Advanced") {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Print queue")
-                            TextField("", text: $s.queue)
-                        }
+                        QueuePicker()
                         Toggle("Tag PDF with paper profile (tested: leave off)", isOn: $s.tagWithPaperProfile)
                         Toggle("Multi-page PDF printing", isOn: $s.pdfEnabled)
                         Button("Load test chart") { s.loadTestChart() }
@@ -1067,6 +1064,62 @@ struct PapersSheet: View {
         }
         .padding(16)
         .frame(width: 660, height: 540)
+    }
+}
+
+// MARK: - Print queue
+
+/// The print queues on this Mac, with the driver each uses, so an AirPrint queue for the same printer
+/// can't be picked by mistake. This printer's queues using Epson's driver come first.
+struct QueuePicker: View {
+    @EnvironmentObject var s: AppState
+    @ViewState private var queues: [QueueChoice] = []
+
+    struct QueueChoice: Identifiable, Hashable {
+        let name: String
+        let label: String
+        var id: String { name }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Print queue")
+                Picker("", selection: $s.queue) {
+                    ForEach(queues) { q in
+                        Text(q.label).tag(q.name)
+                    }
+                }
+                .labelsHidden()
+                Button { reload() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless)
+                    .help("Look for print queues again")
+            }
+            if Printer.requiresEpsonDriver && !Printer.queueUsesEpsonDriver(s.queue) {
+                Text("This queue doesn't use Epson's \(Printer.model) driver, so the app won't print to it. Pick one marked Epson driver.")
+                    .font(.caption)
+                    .foregroundStyle(Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onAppear { reload() }
+    }
+
+    private func reload() {
+        let found = CUPS.printers()
+        func isThisPrinter(_ name: String) -> Bool { name.lowercased().contains(Printer.queueMatch) }
+        var list: [(rank: Int, choice: QueueChoice)] = found.map { p in
+            let epson = Printer.queueUsesEpsonDriver(p.name)
+            let shown = p.info.isEmpty ? p.name : p.info
+            let kind = epson ? "Epson driver" : (p.makeAndModel.lowercased().contains("airprint") ? "AirPrint" : "other driver")
+            let rank = isThisPrinter(p.name) ? (epson ? 0 : 1) : 2
+            return (rank, QueueChoice(name: p.name, label: "\(shown) (\(kind))"))
+        }
+        // Keep the current choice in the list even if the queue is gone, so the menu shows what is set.
+        if !list.contains(where: { $0.choice.name == s.queue }) {
+            list.append((3, QueueChoice(name: s.queue, label: "\(s.queue) (not found)")))
+        }
+        queues = list.sorted { ($0.rank, $0.choice.label) < ($1.rank, $1.choice.label) }.map(\.choice)
     }
 }
 

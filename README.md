@@ -26,7 +26,8 @@ There is no ready-made download. You build the app once on your own Mac, which t
 2. In System Settings > Printers & Scanners, add the printer. Under Use, pick "EPSON SC-P900 Series", not AirPrint
    or Secure AirPrint. The app sends Epson's own print settings, and the AirPrint driver does not understand them.
 3. The app prints to the queue named EPSON_SC_P900_Series. If yours has another name, it uses the first queue with
-   "P900" in its name, and you can also type the queue name under Advanced > Print queue in the app.
+   "P900" in its name. Advanced > Print queue lists every queue with the driver it uses (Epson driver, AirPrint),
+   so you can pick another.
 
 ### 2. Install paper profiles
 
