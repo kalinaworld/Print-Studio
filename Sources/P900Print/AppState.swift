@@ -247,7 +247,9 @@ final class AppState: ObservableObject {
         if let v = d.string(forKey: "queue"), !v.isEmpty { queue = v }
         if d.object(forKey: "pdfEnabled") != nil { pdfEnabled = d.bool(forKey: "pdfEnabled") }
         if let v = d.string(forKey: "printQuality"), let q = PrintQuality(rawValue: v) { printQuality = q }
-        if let v = d.stringArray(forKey: "hiddenSheets") { hiddenSheets = Set(v) }
+        // Until the list is changed in Sheet > Edit, sizes marked shownByDefault are the ones shown.
+        hiddenSheets = d.stringArray(forKey: "hiddenSheets").map(Set.init)
+            ?? Set(SheetSize.all.filter { !$0.shownByDefault }.map(\.id))
         if !visibleSheets.contains(where: { $0.id == sheetID }) { sheetID = visibleSheets[0].id }
         if let data = d.data(forKey: "overrides"),
            let o = try? JSONDecoder().decode([String: PaperOverride].self, from: data) {

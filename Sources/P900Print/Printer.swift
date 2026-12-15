@@ -121,6 +121,10 @@ enum Printer {
                       paperW: 288, paperH: 432, margin: 8.4, markScale: 0.5),
             SheetSize(id: "letter", label: "8.5 × 11", ppdName: "Letter", epijSize: "4",
                       paperW: 612, paperH: 792, margin: 8.4, markScale: 0.75),
+            SheetSize(id: "a4", label: "A4", ppdName: "A4", epijSize: "1",
+                      paperW: 595.2, paperH: 841.8, margin: 8.4, markScale: 0.75, shownByDefault: false),
+            SheetSize(id: "a3", label: "A3", ppdName: "A3", epijSize: "0",
+                      paperW: 841.8, paperH: 1190.6, margin: 8.4, shownByDefault: false),
             SheetSize(id: "13x19", label: "13 × 19", ppdName: "EP13x19", epijSize: "10",
                       paperW: 932.6, paperH: 1369.2, margin: 8.4),
             SheetSize(id: "17x22", label: "17 × 22", ppdName: "EPUS_C", epijSize: "37",
@@ -135,12 +139,17 @@ enum Printer {
                       paperW: 576, paperH: 720, margin: 8.4, markScale: 0.75),
             SheetSize(id: "letter", label: "8.5 × 11", ppdName: "Letter", epijSize: "4",
                       paperW: 612, paperH: 792, margin: 8.4, markScale: 0.75),
+            SheetSize(id: "a4", label: "A4", ppdName: "A4", epijSize: "1",
+                      paperW: 595.2, paperH: 841.8, margin: 8.4, markScale: 0.75),
             // The driver only knows these as custom sizes: no borderless version.
             SheetSize(id: "11x14", label: "11 × 14", ppdName: nil, epijSize: nil,
                       paperW: 792, paperH: 1008, margin: 8.4, borderless: false),
+            SheetSize(id: "a3", label: "A3", ppdName: "A3", epijSize: "0",
+                      paperW: 841.8, paperH: 1190.6, margin: 8.4),
             SheetSize(id: "12x18", label: "12 × 18", ppdName: nil, epijSize: nil,
                       paperW: 864, paperH: 1296, margin: 8.4, borderless: false),
-            SheetSize(id: "13x19", label: "13 × 19", ppdName: "EP13x19", epijSize: "10",
+            // The ET-8550 driver calls this size A3+.
+            SheetSize(id: "13x19", label: "A3+ (13 × 19)", ppdName: "EP13x19", epijSize: "10",
                       paperW: 932.6, paperH: 1369.2, margin: 8.4),
         ]
         }
@@ -297,6 +306,18 @@ struct SheetSize: Identifiable {
     var markScale: Double = 1   // crop mark size relative to the standard marks; smaller sheets get smaller marks
     var borderless = true       // the driver has a borderless version of this size
     var rearSlot = true         // ET-8550: the driver allows the Rear Paper Feed Slot for this size
+    var shownByDefault = true   // in the Sheet picker until changed in Sheet > Edit
+
+    /// Paper size for lists: "210 × 297 mm" for ISO sizes, "8.5 × 11 in" for the others.
+    var dimensions: String {
+        let metric = label.hasPrefix("A")
+        func f(_ pt: Double) -> String {
+            if metric { return String(Int((pt / 72 * 25.4).rounded())) }
+            let v = (pt / 72 * 10).rounded() / 10
+            return v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
+        }
+        return "\(f(paperW)) × \(f(paperH)) \(metric ? "mm" : "in")"
+    }
 
     var bleedW: Double { paperW + 2 * Printer.borderlessExtra }
     var bleedH: Double { paperH + 2 * Printer.borderlessExtra }

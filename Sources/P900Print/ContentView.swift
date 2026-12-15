@@ -1019,7 +1019,10 @@ struct SheetsSheet: View {
                         .labelsHidden()
                         // The last size shown can't be hidden.
                         .disabled(!s.hiddenSheets.contains(sh.id) && s.visibleSheets.count == 1)
-                    Text(sh.label + " in")
+                    Text(sh.label)
+                    Text(sh.dimensions)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !sh.borderless {
                         Text("no borderless")
@@ -1035,7 +1038,7 @@ struct SheetsSheet: View {
             }
         }
         .padding(16)
-        .frame(width: 380, height: 360)
+        .frame(width: 420, height: 440)
     }
 }
 
