@@ -80,6 +80,8 @@ The ET-8550 build:
 - Matte Hahnemühle papers default to Velvet Fine Art and glossy ones to Premium Semigloss, as on Hahnemühle's
   ET-8550 charts.
 
+On either printer, Edit… next to the Sheet menu hides sheet sizes you never use.
+
 ### 4. Try it without paper
 
 Open a photo with Cmd-O and press "Preview PDF". It shows exactly what would be sent to the printer, and nothing

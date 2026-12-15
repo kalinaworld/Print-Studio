@@ -399,6 +399,7 @@ struct CornerHandle: View {
 struct ControlsPane: View {
     @EnvironmentObject var s: AppState
     @ViewState private var showPapers = false
+    @ViewState private var showSheets = false
 
     private let numberFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
 
@@ -426,9 +427,9 @@ struct ControlsPane: View {
 
                 section("Sheet") {
                     HStack {
-                        if SheetSize.all.count <= 5 {
+                        if s.visibleSheets.count <= 5 {
                             Picker("", selection: $s.sheetID) {
-                                ForEach(SheetSize.all) { sh in
+                                ForEach(s.visibleSheets) { sh in
                                     Text(sh.label).tag(sh.id)
                                 }
                             }
@@ -436,13 +437,14 @@ struct ControlsPane: View {
                             .labelsHidden()
                         } else {
                             Picker("", selection: $s.sheetID) {
-                                ForEach(SheetSize.all) { sh in
+                                ForEach(s.visibleSheets) { sh in
                                     Text(sh.label).tag(sh.id)
                                 }
                             }
                             .pickerStyle(.menu)
                             .labelsHidden()
                         }
+                        Button("Edit…") { showSheets = true }
                     }
                     if !Printer.feeds.isEmpty {
                         Picker("Feed", selection: Binding(get: { s.feed }, set: { s.feed = $0 })) {
@@ -749,6 +751,9 @@ struct ControlsPane: View {
         .sheet(isPresented: $showPapers) {
             PapersSheet().environmentObject(s)
         }
+        .sheet(isPresented: $showSheets) {
+            SheetsSheet().environmentObject(s)
+        }
     }
 
     // MARK: pieces
@@ -963,6 +968,48 @@ struct PapersSheet: View {
         }
         .padding(16)
         .frame(width: 660, height: 540)
+    }
+}
+
+// MARK: - Sheet size list editor
+
+struct SheetsSheet: View {
+    @EnvironmentObject var s: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Sheet sizes").font(.headline)
+            Text("Sizes the \(Printer.model) driver can print. Untick the ones you never use to keep the Sheet picker short.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            List(SheetSize.all) { sh in
+                HStack {
+                    Toggle("", isOn: Binding(get: { !s.hiddenSheets.contains(sh.id) },
+                                             set: { on in
+                                                 if on { s.hiddenSheets.remove(sh.id) } else { s.hiddenSheets.insert(sh.id) }
+                                             }))
+                        .labelsHidden()
+                        // The last size shown can't be hidden.
+                        .disabled(!s.hiddenSheets.contains(sh.id) && s.visibleSheets.count == 1)
+                    Text(sh.label + " in")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !sh.borderless {
+                        Text("no borderless")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 380, height: 360)
     }
 }
 

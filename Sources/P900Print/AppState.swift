@@ -94,8 +94,8 @@ final class AppState: ObservableObject {
     // Layout
     @Published var sheetID: String = "letter" {
         didSet {
-            // A size this printer doesn't have falls back to the first one.
-            if !SheetSize.all.contains(where: { $0.id == sheetID }) { sheetID = SheetSize.all[0].id }
+            // A size hidden in Sheet > Edit (or one this printer doesn't have) falls back to the first shown.
+            if !visibleSheets.contains(where: { $0.id == sheetID }) { sheetID = visibleSheets[0].id }
             save()
         }
     }
@@ -198,7 +198,13 @@ final class AppState: ObservableObject {
     @Published var copies: Int = 1
     @Published var printQuality: PrintQuality = .max { didSet { UserDefaults.standard.set(printQuality.rawValue, forKey: "printQuality") } }
     @Published var queue: String = Printer.defaultQueue { didSet { save() } }
-
+    /// Sheet sizes left out of the Sheet picker (Sheet > Edit). Every size the driver has is shown by default.
+    @Published var hiddenSheets: Set<String> = [] {
+        didSet {
+            UserDefaults.standard.set(Array(hiddenSheets).sorted(), forKey: "hiddenSheets")
+            if !visibleSheets.contains(where: { $0.id == sheetID }) { sheetID = visibleSheets[0].id }
+        }
+    }
     @Published var isBusy = false
     /// What the Print button shows: normal, while the job is being prepared and sent, or briefly after it was sent.
     enum SendState { case idle, sending, sent }
@@ -241,7 +247,8 @@ final class AppState: ObservableObject {
         if let v = d.string(forKey: "queue"), !v.isEmpty { queue = v }
         if d.object(forKey: "pdfEnabled") != nil { pdfEnabled = d.bool(forKey: "pdfEnabled") }
         if let v = d.string(forKey: "printQuality"), let q = PrintQuality(rawValue: v) { printQuality = q }
-        if !SheetSize.all.contains(where: { $0.id == sheetID }) { sheetID = SheetSize.all[0].id }
+        if let v = d.stringArray(forKey: "hiddenSheets") { hiddenSheets = Set(v) }
+        if !visibleSheets.contains(where: { $0.id == sheetID }) { sheetID = visibleSheets[0].id }
         if let data = d.data(forKey: "overrides"),
            let o = try? JSONDecoder().decode([String: PaperOverride].self, from: data) {
             overrides = o
@@ -455,7 +462,12 @@ final class AppState: ObservableObject {
 
     var visiblePapers: [PaperPreset] { papers.filter { !$0.hidden } }
     var selectedPaper: PaperPreset? { papers.first(where: { $0.id == paperID }) }
-    var selectedSheet: SheetSize { SheetSize.all.first(where: { $0.id == sheetID }) ?? SheetSize.all[0] }
+    /// The sizes in the Sheet picker. Never empty: hiding every size shows them all again.
+    var visibleSheets: [SheetSize] {
+        let shown = SheetSize.all.filter { !hiddenSheets.contains($0.id) }
+        return shown.isEmpty ? SheetSize.all : shown
+    }
+    var selectedSheet: SheetSize { SheetSize.all.first(where: { $0.id == sheetID }) ?? visibleSheets[0] }
 
     /// Where the selected paper is loaded (ET-8550). Remembered per paper, since fine art sheets
     /// usually go in the rear slot or feeder.
