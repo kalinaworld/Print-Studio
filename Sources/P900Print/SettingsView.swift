@@ -28,6 +28,9 @@ struct SettingsView: View {
                 .tag(SettingsTab.general)
         }
         .frame(width: 680, height: 520)
+        .background(s.palette.panel)
+        .scrollContentBackground(.hidden)
+        .tint(s.palette.accent)
         .preferredColorScheme(.dark)
     }
 }
@@ -84,11 +87,11 @@ struct PapersList: View {
                 .foregroundStyle(.secondary)
             List(s.papers) { p in
                 HStack {
-                    Toggle("", isOn: Binding(get: { !p.hidden }, set: { s.setHidden(p.id, !$0) }))
+                    Toggle("Show \(p.name)", isOn: Binding(get: { !p.hidden }, set: { s.setHidden(p.id, !$0) }))
                         .labelsHidden()
                     Text(p.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Picker("", selection: Binding(get: { p.mediaCode }, set: { s.setMedia(p.id, $0) })) {
+                    Picker("Media type for \(p.name)", selection: Binding(get: { p.mediaCode }, set: { s.setMedia(p.id, $0) })) {
                         ForEach(Printer.mediaTypes) { m in
                             Text(m.name).tag(m.code)
                         }
@@ -120,7 +123,7 @@ struct QueuePicker: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Print queue")
-                Picker("", selection: $s.queue) {
+                Picker("Print queue", selection: $s.queue) {
                     ForEach(queues) { q in
                         Text(q.label).tag(q.name)
                     }
@@ -129,11 +132,12 @@ struct QueuePicker: View {
                 Button { reload() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless)
                     .help("Look for print queues again")
+                    .accessibilityLabel("Look for print queues again")
             }
             if Printer.requiresEpsonDriver && !Printer.queueUsesEpsonDriver(s.queue) {
                 Text("This queue doesn't use Epson's \(Printer.model) driver, so the app won't print to it. Pick one marked Epson driver.")
                     .font(.caption)
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(s.palette.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -171,7 +175,7 @@ struct SheetsList: View {
                 .fixedSize(horizontal: false, vertical: true)
             List(SheetSize.all) { sh in
                 HStack {
-                    Toggle("", isOn: Binding(get: { !s.hiddenSheets.contains(sh.id) },
+                    Toggle("Show \(sh.name)", isOn: Binding(get: { !s.hiddenSheets.contains(sh.id) },
                                              set: { on in
                                                  if on { s.hiddenSheets.remove(sh.id) } else { s.hiddenSheets.insert(sh.id) }
                                              }))

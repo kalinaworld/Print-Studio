@@ -22,11 +22,11 @@ struct ContentView: View {
                 VStack(spacing: 0) {
                     if s.sessions.count > 1 { SessionStrip() }
                     HStack(spacing: 0) {
-                    PreviewPane()
-                        .frame(minWidth: 440)
-                    Divider()
-                    ControlsPane()
-                        .frame(width: 380)
+                        PreviewPane()
+                            .frame(minWidth: 440)
+                        Divider()
+                        ControlsPane()
+                            .frame(width: 380)
                     }
                 }
             } else {
@@ -35,7 +35,6 @@ struct ContentView: View {
         }
         .frame(minWidth: 820, minHeight: 600)
         .background(s.palette.bg)
-        .fontDesign(.monospaced)
         .tint(s.palette.accent)
         .preferredColorScheme(.dark)
         .onReceive(Timer.publish(every: 300, on: .main, in: .common).autoconnect()) { _ in
@@ -78,27 +77,29 @@ struct ContentView: View {
                         }
                     }
                     .pickerStyle(.inline)
-                    Divider()
-                    Toggle("Show Date Photo Taken", isOn: $s.showDateTaken)
-                    Toggle("Warn When Printer Paper Setting Differs", isOn: $s.checkPaperSize)
-                    Toggle("Warn About Low Resolution or Heavy Crops", isOn: $s.checkPrintSize)
-                    Button(s.tab == .log ? "Hide Log" : "Show Log") { s.toggleLog() }
-                        .keyboardShortcut("l", modifiers: .command)
                 } label: {
                     Image(systemName: s.palette.safelight ? "moon.fill" : "sun.max")
                 }
-                .help("Theme, display and log")
+                .help("Theme")
+                .accessibilityLabel("Theme")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { s.toggleLog() } label: {
+                    Label("Log", systemImage: "list.bullet.rectangle")
+                }
+                .help(s.tab == .log ? "Hide the log (Cmd-L)" : "Show the log (Cmd-L)")
             }
             ToolbarItem(placement: .primaryAction) {
                 if showStatus { StatusPill() }
             }
             ToolbarItem(placement: .principal) {
-                Picker("", selection: $s.tab) {
+                Picker("View", selection: $s.tab) {
                     Text("Print").tag(AppTab.print)
                     Text("Printer").tag(AppTab.printer)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .accessibilityLabel("View")
                 .frame(width: 180)
             }
         }
@@ -141,6 +142,7 @@ struct SessionStrip: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
                         .help("Close this print")
+                        .accessibilityLabel("Close \(s.sessionTitle(x))")
                     }
                     .background(RoundedRectangle(cornerRadius: 6)
                         .fill(active ? s.palette.tile : Color.clear))

@@ -14,6 +14,7 @@ struct PreviewPane: View {
                     if let l = s.layout, let img = s.displayPreview {
                         PagePreview(layout: l, image: (s.softProof ? s.softProofImage : nil) ?? img,
                                     mask: s.showGamut ? s.gamutMask : nil,
+                                    palette: s.palette,
                                     size: geo.size,
                                     // Keep ratio off: the frame is set by W and H, so no corner handles; the photo is dragged instead.
                                     resize: s.mode == .custom && s.customFrame == nil
@@ -47,26 +48,23 @@ struct PreviewPane: View {
                             .buttonStyle(.borderedProminent)
                         }
                     } else {
-                        VStack(spacing: 8) {
-                            Image(systemName: "photo.on.rectangle.angled")
-                                .font(.system(size: 40))
-                                .foregroundStyle(.secondary)
-                            Text("Drop an image here, or press ⌘O")
-                                .foregroundStyle(.secondary)
-                        }
+                        EmptyDropZone()
+                            .padding(40)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
             }
             // Lines under the preview wrap inside the pane instead of running past its edges.
             VStack(spacing: 4) {
-                Text(s.summary)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                if s.layout != nil && s.displayPreview != nil {
+                    Text(s.summary)
+                        .font(.callout.monospaced())
+                        .foregroundStyle(.secondary)
+                }
                 if let note = s.sizeNote {
-                    Text(note)
+                    Label(note, systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(s.palette.warning)
                 }
                 if let proofLegend = s.proofLegend {
                     Text(proofLegend)
@@ -76,7 +74,7 @@ struct PreviewPane: View {
                 if let legend = s.gamutLegend {
                     Text(legend)
                         .font(.caption)
-                        .foregroundStyle(Color(hex: 0xFF4DFF))
+                        .foregroundStyle(s.palette.gamut)
                 }
             }
             .multilineTextAlignment(.center)
@@ -106,6 +104,7 @@ struct PagePreview: View {
     let layout: LayoutResult
     let image: NSImage
     var mask: NSImage? = nil
+    let palette: Palette
     let size: CGSize
     var resize: ResizeInfo? = nil
     var pan: PanInfo? = nil
@@ -131,8 +130,7 @@ struct PagePreview: View {
                         .frame(width: r.width * scale, height: r.height * scale)
                         .offset(x: (r.minX - c.minX) * scale, y: (c.maxY - r.maxY) * scale)
                     if let m = mask {
-                        Image(nsImage: m)
-                            .resizable()
+                        GamutOverlay(mask: m, color: palette.gamut)
                             .frame(width: r.width * scale, height: r.height * scale)
                             .offset(x: (r.minX - c.minX) * scale, y: (c.maxY - r.maxY) * scale)
                             .allowsHitTesting(false)
@@ -147,8 +145,7 @@ struct PagePreview: View {
                     .frame(width: r.width * scale, height: r.height * scale)
                     .offset(x: r.minX * scale, y: (CGFloat(layout.pageH) - r.maxY) * scale)
                 if let m = mask {
-                    Image(nsImage: m)
-                        .resizable()
+                    GamutOverlay(mask: m, color: palette.gamut)
                         .frame(width: r.width * scale, height: r.height * scale)
                         .offset(x: r.minX * scale, y: (CGFloat(layout.pageH) - r.maxY) * scale)
                         .allowsHitTesting(false)
@@ -161,7 +158,7 @@ struct PagePreview: View {
             }
             if let oc = layout.otherCell {
                 Rectangle()
-                    .strokeBorder(Color.blue.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
+                    .strokeBorder(palette.guide.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
                     .frame(width: oc.width * scale, height: oc.height * scale)
                     .offset(x: oc.minX * scale, y: (CGFloat(layout.pageH) - oc.maxY) * scale)
             }
@@ -176,7 +173,7 @@ struct PagePreview: View {
                     let px: CGFloat = (c.isRight ? r.maxX : r.minX) * scale
                     let pageY: CGFloat = c.isBottom ? r.minY : r.maxY
                     let py: CGFloat = (CGFloat(layout.pageH) - pageY) * scale
-                    CornerHandle(corner: c, info: info, rectSize: r.size,
+                    CornerHandle(corner: c, info: info, color: palette.accent, rectSize: r.size,
                                  previewScale: scale, maxScale: maxScale)
                         .offset(x: px - half, y: py - half)
                 }
@@ -199,6 +196,8 @@ struct PagePreview: View {
         .overlay(alignment: layout.landscape ? .trailing : .top) {
             FeedArrow(landscape: layout.landscape)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Page preview")
     }
 }
 
@@ -242,11 +241,10 @@ struct FeedArrow: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.up")
-            Text("TOP: INTO PRINTER FIRST")
-            Image(systemName: "arrow.up")
+            Text("Feeds in first")
         }
-        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-        .foregroundStyle(s.palette.accent)
+        .font(.caption.weight(.medium))
+        .foregroundStyle(.secondary)
         .frame(width: Self.width, height: Self.height)
         // Turned a quarter turn for landscape, so the arrows point right, off the leading edge.
         .rotationEffect(.degrees(landscape ? 90 : 0))
@@ -282,6 +280,7 @@ struct CornerHandle: View {
 
     let corner: ResizeCorner
     let info: ResizeInfo
+    let color: Color
     let rectSize: CGSize        // photo size on the page, points
     let previewScale: CGFloat   // screen points per page point
     let maxScale: Double
@@ -291,7 +290,7 @@ struct CornerHandle: View {
     var body: some View {
         Rectangle()
             .fill(Color.white)
-            .overlay(Rectangle().strokeBorder(Color(red: 0.75, green: 0.27, blue: 0.2), lineWidth: 2))
+            .overlay(Rectangle().strokeBorder(color, lineWidth: 2))
             .frame(width: Self.size, height: Self.size)
             .contentShape(Rectangle().inset(by: -6))
             .gesture(
@@ -330,5 +329,41 @@ struct MarksShape: Shape {
             p.addLine(to: CGPoint(x: b.x * scale, y: (pageH - b.y) * scale))
         }
         return p
+    }
+}
+
+/// The out-of-gamut mask, painted in the theme's gamut color. The mask's alpha says where; the color comes
+/// from the palette, so Safelight doesn't light up magenta.
+struct GamutOverlay: View {
+    let mask: NSImage
+    let color: Color
+
+    var body: some View {
+        Rectangle()
+            .fill(color)
+            .mask(Image(nsImage: mask).resizable())
+    }
+}
+
+/// What the preview shows before a photo is loaded: a drop target with the two ways in.
+struct EmptyDropZone: View {
+    @EnvironmentObject var s: AppState
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "photo.on.rectangle.angled")
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(.secondary)
+            Text("Drop a photo or PDF here")
+                .font(.title3)
+            HStack(spacing: 10) {
+                Button("Open…") { s.openPanel() }
+                    .help("Open an image or PDF (Cmd-O)")
+                Button("Load Test Chart") { s.loadTestChart() }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 12)
+            .strokeBorder(s.palette.line, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
     }
 }

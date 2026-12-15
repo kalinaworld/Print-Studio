@@ -144,6 +144,6 @@ extension AppState {
         if f <= 0 { return "Nothing in this photo falls outside what \(paper) can print (\(intent.label))." }
         let pct = f * 100
         let pctText = pct < 10 ? String(format: "%.1f%%", pct) : String(format: "%.0f%%", pct)
-        return "Magenta: outside what \(paper) can print with \(intent.label), \(pctText) of this photo."
+        return "Highlighted: outside what \(paper) can print with \(intent.label), \(pctText) of this photo."
     }
 }

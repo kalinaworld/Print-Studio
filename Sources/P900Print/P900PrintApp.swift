@@ -35,6 +35,9 @@ struct P900PrintApp: App {
                 Button("Load Test Chart") { state.loadTestChart() }
             }
             CommandGroup(after: .toolbar) {
+                Button(state.tab == .log ? "Hide Log" : "Show Log") { state.toggleLog() }
+                    .keyboardShortcut("l", modifiers: .command)
+                Divider()
                 Toggle("Show Date Photo Taken", isOn: Binding(get: { state.showDateTaken },
                                                               set: { state.showDateTaken = $0 }))
                 Toggle("Warn When Printer Paper Setting Differs", isOn: Binding(get: { state.checkPaperSize },

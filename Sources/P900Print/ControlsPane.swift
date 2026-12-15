@@ -4,375 +4,423 @@ import UniformTypeIdentifiers
 
 // MARK: - Controls
 
+/// The settings scroll; the print button, copies and quality stay pinned below them so the main action is
+/// always on screen, whatever the window height.
 struct ControlsPane: View {
     @EnvironmentObject var s: AppState
 
     private let numberFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                imageInfo
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    imageInfo
+                    paperSection
+                    sheetSection
+                    Divider().opacity(0.6)
+                    layoutSection
+                    Divider().opacity(0.6)
+                    colorSection
+                    if s.isPDF {
+                        Divider().opacity(0.6)
+                        pagesSection
+                    }
+                    Divider().opacity(0.6)
+                    extrasSection
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 20)
+            }
+            Divider()
+            printFooter
+                .padding(.horizontal, 22)
+                .padding(.top, 14)
+                .padding(.bottom, 16)
+                .background(s.palette.bg.opacity(0.6))
+        }
+        .background(s.palette.panel)
+    }
 
-                section("Paper") {
-                    HStack {
-                        Picker("", selection: $s.paperID) {
-                            ForEach(s.visiblePapers) { p in
-                                Text(p.name).tag(p.id)
-                            }
+    // MARK: sections
+
+    private var paperSection: some View {
+        section("Paper") {
+            HStack {
+                Picker("Paper", selection: $s.paperID) {
+                    ForEach(s.visiblePapers) { p in
+                        Text(p.name).tag(p.id)
+                    }
+                }
+                .labelsHidden()
+                Button("Edit…") { s.openSettings(.papers) }
+                    .help("Choose which papers are listed and pair each with a printer media type")
+            }
+            if let p = s.selectedPaper {
+                Text("Printer media: \(Printer.mediaName(p.mediaCode))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var sheetSection: some View {
+        section("Sheet") {
+            // Like the Paper row: the sizes, then Sizes… to choose which are listed. Buttons only while
+            // the names fit beside it; a long list or long names get a menu.
+            let names = s.visibleSheets.map(\.name)
+            let asButtons = names.count <= 4 && names.joined().count <= 20
+            HStack {
+                if asButtons {
+                    Picker("Sheet size", selection: $s.sheetID) {
+                        ForEach(s.visibleSheets) { sh in
+                            Text(sh.name).tag(sh.id)
                         }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    Spacer(minLength: 8)
+                } else {
+                    Picker("Sheet size", selection: $s.sheetID) {
+                        ForEach(s.visibleSheets) { sh in
+                            Text(sh.name).tag(sh.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                }
+                Button("Sizes…") { s.openSettings(.sheets) }
+                    .help("Choose which sheet sizes are listed")
+            }
+            if !Printer.feeds.isEmpty {
+                Picker("Feed", selection: Binding(get: { s.feed }, set: { s.feed = $0 })) {
+                    ForEach(Printer.feeds) { f in
+                        Text(f.label).tag(f)
+                    }
+                }
+                .pickerStyle(.menu)
+                Text(s.feed.note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let problem = s.feedProblem {
+                note(problem, color: s.palette.warning)
+            } else if s.layout?.autoBorderless == true {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("Reaches the paper's edge, so it prints borderless.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if Printer.borderlessExtra == 0 { InfoButton(text: Self.borderlessTrim).controlSize(.small) }
+                }
+            }
+            Picker("Orientation", selection: $s.orientation) {
+                ForEach(PaperOrientation.allCases) { o in
+                    Text(o.label).tag(o)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+    }
+
+    private static let borderlessTrim = "Epson enlarges a borderless page slightly, so a few millimeters are trimmed off the edges that touch the paper's edge."
+
+    private var layoutSection: some View {
+        section("Layout") {
+            Picker("Layout", selection: Binding(get: { s.mode.choice },
+                                                set: { if $0 != s.mode.choice { s.mode = $0 } })) {
+                ForEach(LayoutMode.choices) { m in
+                    Text(m.label).tag(m)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if s.mode.choice == .fill {
+                SwitchRow(title: "Borderless",
+                          isOn: Binding(get: { s.mode == .bleed }, set: { s.mode = $0 ? .bleed : .fill }),
+                          help: "Prints to the paper's edge with the printer's borderless setting, with no white border",
+                          info: Printer.borderlessExtra == 0 ? Self.borderlessTrim : nil)
+            }
+
+            if s.mode != .bleed {
+                HStack {
+                    Text("Border")
+                    if !s.cropMarks && (s.mode == .fit || s.mode == .fill) {
+                        InfoButton(text: "Border is the white edge from the paper's edge to the photo\(Printer.marginNote).")
+                    }
+                    Slider(value: borderBinding, in: 0...(LayoutEngine.maxBorderInches * s.unitFactor))
+                        .accessibilityLabel("Border")
+                    TextField("Border", value: borderBinding, format: numberFormat)
                         .labelsHidden()
-                        Button("Edit…") { s.openSettings(.papers) }
-                    }
-                    if let p = s.selectedPaper {
-                        Text("Printer media: \(Printer.mediaName(p.mediaCode))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                        .monospacedDigit()
+                        .frame(width: 50)
+                    Text(s.unitName)
                 }
-
-                section("Sheet") {
-                    // Like the Paper row: the sizes, then Sizes… to choose which are listed. Buttons only while
-                    // the names fit beside it; a long list or long names get a menu.
-                    let names = s.visibleSheets.map(\.name)
-                    let asButtons = names.count <= 4 && names.joined().count <= 20
+            }
+            if s.mode == .custom {
+                if s.customFrame == nil {
                     HStack {
-                        if asButtons {
-                            Picker("", selection: $s.sheetID) {
-                                ForEach(s.visibleSheets) { sh in
-                                    Text(sh.name).tag(sh.id)
-                                }
-                            }
-                            .pickerStyle(.segmented)
+                        Text("Scale")
+                        TextField("Scale", value: scaleBinding, format: numberFormat)
                             .labelsHidden()
-                            .fixedSize()
-                            Spacer(minLength: 8)
-                        } else {
-                            Picker("", selection: $s.sheetID) {
-                                ForEach(s.visibleSheets) { sh in
-                                    Text(sh.name).tag(sh.id)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .labelsHidden()
-                        }
-                        Button("Sizes…") { s.openSettings(.sheets) }
-                            .help("Choose which sheet sizes are listed")
+                            .monospacedDigit()
+                            .frame(width: 70)
+                        Text("%")
                     }
-                    if !Printer.feeds.isEmpty {
-                        Picker("Feed", selection: Binding(get: { s.feed }, set: { s.feed = $0 })) {
-                            ForEach(Printer.feeds) { f in
-                                Text(f.label).tag(f)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        Text(s.feed.note)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let problem = s.feedProblem {
-                        Text(problem)
-                            .font(.caption)
-                            .foregroundStyle(Color.orange)
-                    } else if s.layout?.autoBorderless == true {
-                        Text(Printer.borderlessExtra == 0
-                             ? "Reaches the paper's edge, so it prints borderless. Epson enlarges the page slightly: a few millimeters are trimmed off the edges that touch the paper's edge."
-                             : "Reaches the paper's edge, so it prints borderless.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else if s.mode == .bleed && Printer.borderlessExtra == 0 {
-                        Text("Borderless: Epson enlarges the page slightly, so a few millimeters are trimmed off each edge.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Picker("", selection: $s.orientation) {
-                        ForEach(PaperOrientation.allCases) { o in
-                            Text(o.label).tag(o)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
                 }
-
-                Divider().opacity(0.6)
-                section("Layout") {
-                    Picker("", selection: Binding(get: { s.mode.choice },
-                                                  set: { if $0 != s.mode.choice { s.mode = $0 } })) {
-                        ForEach(LayoutMode.choices) { m in
-                            Text(m.label).tag(m)
-                        }
+                HStack {
+                    Text("W")
+                    TextField("Width", value: widthBinding, format: numberFormat)
+                        .labelsHidden()
+                        .monospacedDigit()
+                        .frame(width: 60)
+                    Text("H")
+                    TextField("Height", value: heightBinding, format: numberFormat)
+                        .labelsHidden()
+                        .monospacedDigit()
+                        .frame(width: 60)
+                    Text(s.unitName)
+                    Spacer(minLength: 0)
+                    Toggle("Keep ratio", isOn: keepRatioBinding)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    if s.customFrame != nil {
+                        InfoButton(text: "The photo covers this size and the rest is cropped. Drag the photo to pick which part is kept.")
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    if s.mode.choice == .fill {
-                        switchRow("Borderless", Binding(get: { s.mode == .bleed }, set: { s.mode = $0 ? .bleed : .fill }),
-                                  help: "Prints to the paper's edge with the printer's borderless setting, with no white border")
+                }
+            }
+            if s.mode == .half {
+                Picker("Half", selection: $s.halfPosition) {
+                    ForEach(HalfPosition.allCases) { h in
+                        Text(h.label).tag(h)
                     }
-
-                    if s.mode != .bleed {
-                        HStack {
-                            Text("Border")
-                            Slider(value: borderBinding, in: 0...(LayoutEngine.maxBorderInches * s.unitFactor))
-                            TextField("0", value: borderBinding, format: numberFormat)
-                                .frame(width: 50)
-                            Text(s.unitName)
-                        }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                HStack {
+                    Text("W")
+                    TextField("Width", value: halfWidthBinding, format: numberFormat)
+                        .labelsHidden()
+                        .monospacedDigit()
+                        .frame(width: 60)
+                    Text("H")
+                    TextField("Height", value: halfHeightBinding, format: numberFormat)
+                        .labelsHidden()
+                        .monospacedDigit()
+                        .frame(width: 60)
+                    Text(s.unitName)
+                    Spacer(minLength: 0)
+                    Button("Fill half") { s.halfSize = 0 }
+                        .controlSize(.small)
+                        .disabled(s.halfSize == 0)
+                    InfoButton(text: "Leaves the other half free for a second print of the same size, at least \(halfGapText) away.")
+                }
+            }
+            if s.mode == .fit || s.mode.choice == .fill || s.mode == .custom {
+                // After the photo was dragged (Fill), no square shows as chosen; pressing one snaps to it.
+                let dragged = s.crop != nil && s.mode.choice == .fill
+                HStack(alignment: .top, spacing: 14) {
+                    AnchorGrid(selected: dragged ? nil : (s.hAlign, s.vAlign)) { h, v in
+                        s.hAlign = h
+                        s.vAlign = v
+                        if s.mode != .custom { s.crop = nil }
                     }
-                    if s.mode == .custom {
-                        if s.customFrame == nil {
-                            HStack {
-                                Text("Scale")
-                                TextField("100", value: scaleBinding, format: numberFormat)
-                                    .frame(width: 70)
-                                Text("%")
-                            }
-                        }
-                        HStack {
-                            Text("W")
-                            TextField("", value: widthBinding, format: numberFormat)
-                                .frame(width: 60)
-                            Text("H")
-                            TextField("", value: heightBinding, format: numberFormat)
-                                .frame(width: 60)
-                            Text(s.unitName)
-                            Spacer(minLength: 0)
-                            Toggle("Keep ratio", isOn: keepRatioBinding)
-                        }
-                        if s.customFrame != nil {
-                            Text("The photo covers this size and the rest is cropped. Drag the photo to pick which part is kept.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Position")
+                        Text(dragged ? "Dragged. Pick a square to snap back."
+                                     : "\(s.vAlign.label), \(s.hAlign.label.lowercased())")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if s.mode.choice == .fill || s.customFrame != nil {
+                            Text("Drag the photo to choose what is cropped.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    if s.mode == .half {
-                        Picker("", selection: $s.halfPosition) {
-                            ForEach(HalfPosition.allCases) { h in
-                                Text(h.label).tag(h)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        HStack {
-                            Text("W")
-                            TextField("", value: halfWidthBinding, format: numberFormat)
-                                .frame(width: 60)
-                            Text("H")
-                            TextField("", value: halfHeightBinding, format: numberFormat)
-                                .frame(width: 60)
-                            Text(s.unitName)
-                            Spacer(minLength: 0)
-                            Button("Fill half") { s.halfSize = 0 }
-                                .controlSize(.small)
-                                .disabled(s.halfSize == 0)
-                        }
-                        Text("Leaves the other half free for a second print of the same size, at least \(halfGapText) away.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    if s.mode.choice == .fill {
-                        Text(s.mode == .bleed ? "Covers the whole sheet and crops the rest. Drag the photo, or use the buttons below, to pick which part is kept."
-                                              : "Covers the space inside the border and crops the rest. Drag the photo, or use the buttons below, to pick which part is kept.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if s.mode == .fit || s.mode.choice == .fill || s.mode == .custom {
-                        // After the photo was dragged (Fill), no button shows as chosen; pressing one snaps to it.
-                        let dragged = s.crop != nil && s.mode.choice == .fill
-                        Picker("", selection: Binding<VAlign?>(get: { dragged ? nil : s.vAlign },
-                                                               set: { if let v = $0 { s.vAlign = v; if s.mode != .custom { s.crop = nil } } })) {
-                            ForEach(VAlign.allCases) { v in
-                                Text(v.label).tag(Optional(v))
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        Picker("", selection: Binding<HAlign?>(get: { dragged ? nil : s.hAlign },
-                                                               set: { if let h = $0 { s.hAlign = h; if s.mode != .custom { s.crop = nil } } })) {
-                            ForEach(HAlign.allCases) { h in
-                                Text(h.label).tag(Optional(h))
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                    }
-                    Toggle("Crop marks", isOn: $s.cropMarks)
-                        .disabled(s.mode == .bleed)
-                    if !s.cropMarks && (s.mode == .fit || s.mode == .fill) && s.border > 0 {
-                        Text("Border is the white edge from the paper's edge to the photo\(Printer.marginNote).")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if s.cropMarks && s.mode != .bleed {
-                        Text(s.border > 0 ? "Marks sit at the outer edge of the border, so you trim there."
-                                          : "Add a border above and the marks will sit at its outer edge.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Divider().opacity(0.6)
-                section("Color") {
-                    Picker("", selection: $s.intent) {
-                        ForEach(Intent.allCases) { i in
-                            Text(i.label).tag(i)
-                        }
-                    }
-                    .labelsHidden()
-                    GamutAdviceView()
-                    switchRow("Black point compensation", $s.blackPoint,
-                              help: "Maps the photo's darkest black to the paper's darkest black so shadows keep their detail")
-
-                    subhead("Preview")
-                    switchRow("Soft proof", $s.softProof,
-                              help: "Shows the photo on screen as the chosen paper and intent will render it, using the same conversion as the print")
-                    if s.softProof {
-                        switchRow("Simulate paper white and black", $s.simulatePaper,
-                                  help: "Keeps the paper's own white and black instead of mapping them to screen white and black. Matte papers look flatter and a little warmer, like the real print.",
-                                  indent: true)
-                    }
-                    switchRow("Highlight colors it can't print", $s.showGamut,
-                              help: "Paints the out-of-gamut colors magenta on the page preview, using the paper and intent chosen here")
-
-                    HStack {
-                        subhead("Adjust")
-                        Spacer()
-                        Button("Reset all") { s.brightness = 0; s.contrast = 0; s.saturation = 0 }
-                            .controlSize(.small)
-                            .disabled(s.tone.isNeutral)
-                    }
-                    ToneSlider(title: "Brightness", value: $s.brightness)
-                    ToneSlider(title: "Contrast", value: $s.contrast)
-                    ToneSlider(title: "Saturation", value: $s.saturation)
-                    Text("Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if s.isPDF {
-                    Divider().opacity(0.6)
-                    section("Pages") {
-                        HStack(spacing: 10) {
-                            Button { s.goToPage(s.pdfPage - 1) } label: { Image(systemName: "chevron.left") }
-                                .disabled(s.pdfPage <= 1)
-                            Text("Page \(s.pdfPage) of \(s.pdfPageCount)")
-                                .monospacedDigit()
-                                .frame(minWidth: 110)
-                            Button { s.goToPage(s.pdfPage + 1) } label: { Image(systemName: "chevron.right") }
-                                .disabled(s.pdfPage >= s.pdfPageCount)
-                            Spacer(minLength: 0)
-                        }
-                        HStack {
-                            Text("Print pages")
-                            TextField("All", text: $s.pdfRange)
-                                .textFieldStyle(.roundedBorder)
-                        }
-                        Picker("", selection: $s.pdfFilter) {
-                            ForEach(PageFilter.allCases) { f in Text(f.label).tag(f) }
-                        }
-                        .pickerStyle(.segmented).labelsHidden()
-                        Toggle("Last page first", isOn: $s.pdfReverse)
-                        Text(s.pageSelection.error == nil ? "Pages: \(s.selectedPages.isEmpty ? "none" : "\(s.selectedPages.count) selected")" : s.pageSelection.error!)
-                            .font(.caption)
-                            .foregroundStyle(s.pageSelection.error == nil ? Color.secondary : Color.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                Divider().opacity(0.6)
-                section("Print") {
-                    if !s.isPDF {
-                        Stepper("Copies: \(s.copies)", value: $s.copies, in: 1...20)
-                            .padding(.bottom, 4)
-                    }
-                    Button { s.startPrint(dryRun: false) } label: {
-                        HStack(spacing: 8) {
-                            if s.sendState == .sending {
-                                ProgressView().controlSize(.small)
-                            } else if s.sendState == .sent {
-                                Image(systemName: "checkmark")
-                            }
-                            Text(printButtonTitle)
-                        }
-                        .font(.title3.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(!s.canPrint)
-                    if let progress = s.pdfProgress {
-                        HStack(spacing: 8) {
-                            ProgressView().controlSize(.small)
-                            Text(progress)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        Button(role: .destructive) { s.stopPDFPrint() } label: {
-                            Text("Stop").frame(maxWidth: .infinity)
-                        }
-                        .controlSize(.large)
-                    }
-                    HStack(spacing: 10) {
-                        Button { s.startPrint(dryRun: true) } label: {
-                            Text(s.isPDF ? "Preview pages" : "Preview PDF").frame(maxWidth: .infinity)
-                        }
-                        .disabled(!s.canPrint)
-                        Button(role: .destructive) { s.cancelAllJobs() } label: {
-                            Text("Cancel all jobs").frame(maxWidth: .infinity)
-                        }
-                        .help("Clears every job from the \(Printer.model) print queue")
-                    }
-                    .controlSize(.large)
-                    Picker("", selection: $s.printQuality) {
-                        ForEach(PrintQuality.allCases, id: \.self) { q in
-                            Text(q.label).tag(q)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    Text("\(s.printQuality.note) · driver color management off.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                DisclosureGroup("Extras (this paper)") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Printer.extras) { x in
-                            Toggle(x.label, isOn: Binding(get: { s.flag(x.key, default: x.defaultValue) },
-                                                          set: { s.setFlag(x.key, $0) }))
-                        }
-                        Text(Printer.extrasNote)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.top, 6)
-                }
-
-                if let last = s.logText.components(separatedBy: "\n")
-                    .last(where: { !$0.isEmpty && !$0.hasPrefix("lp ") }) {
-                    // Just the latest plain-language message; the full detail lives on the Log tab.
-                    Button { s.tab = .log } label: {
-                        Text(last)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(3)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Open the Log tab for the full details")
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 20)
+            SwitchRow(title: "Crop marks", isOn: $s.cropMarks,
+                      help: "Draws trim marks at the outer edge of the border",
+                      info: s.mode == .bleed ? nil
+                          : (s.border > 0 ? "Marks sit at the outer edge of the border, so you trim there."
+                                          : "Add a border above and the marks will sit at its outer edge."))
+                .disabled(s.mode == .bleed)
         }
-        .background(s.palette.panel)
+    }
+
+    private var colorSection: some View {
+        section("Color") {
+            Picker("Rendering intent", selection: $s.intent) {
+                ForEach(Intent.allCases) { i in
+                    Text(i.label).tag(i)
+                }
+            }
+            .labelsHidden()
+            GamutAdviceView()
+            SwitchRow(title: "Black point compensation", isOn: $s.blackPoint,
+                      help: "Maps the photo's darkest black to the paper's darkest black so shadows keep their detail")
+
+            subhead("Preview")
+            SwitchRow(title: "Soft proof", isOn: $s.softProof,
+                      help: "Shows the photo on screen as the chosen paper and intent will render it, using the same conversion as the print")
+            if s.softProof {
+                SwitchRow(title: "Simulate paper white and black", isOn: $s.simulatePaper,
+                          help: "Keeps the paper's own white and black instead of mapping them to screen white and black",
+                          indent: true,
+                          info: "Keeps the paper's own white and black instead of mapping them to screen white and black. Matte papers look flatter and a little warmer, like the real print.")
+            }
+            SwitchRow(title: "Highlight colors it can't print", isOn: $s.showGamut,
+                      help: "Paints the out-of-gamut colors on the page preview, using the paper and intent chosen here")
+
+            HStack(spacing: 4) {
+                subhead("Adjust")
+                InfoButton(text: "Brightness and contrast keep pure black and white put. Everything here applies to the print, the preview and the soft proof.")
+                    .controlSize(.small)
+                Spacer()
+                Button("Reset all") { s.brightness = 0; s.contrast = 0; s.saturation = 0 }
+                    .controlSize(.small)
+                    .disabled(s.tone.isNeutral)
+            }
+            ToneSlider(title: "Brightness", value: $s.brightness)
+            ToneSlider(title: "Contrast", value: $s.contrast)
+            ToneSlider(title: "Saturation", value: $s.saturation)
+        }
+    }
+
+    private var pagesSection: some View {
+        section("Pages") {
+            HStack(spacing: 10) {
+                Button { s.goToPage(s.pdfPage - 1) } label: { Image(systemName: "chevron.left") }
+                    .disabled(s.pdfPage <= 1)
+                    .accessibilityLabel("Previous page")
+                Text("Page \(s.pdfPage) of \(s.pdfPageCount)")
+                    .monospacedDigit()
+                    .frame(minWidth: 110)
+                Button { s.goToPage(s.pdfPage + 1) } label: { Image(systemName: "chevron.right") }
+                    .disabled(s.pdfPage >= s.pdfPageCount)
+                    .accessibilityLabel("Next page")
+                Spacer(minLength: 0)
+            }
+            HStack {
+                Text("Print pages")
+                TextField("All", text: $s.pdfRange)
+                    .textFieldStyle(.roundedBorder)
+            }
+            Picker("Page filter", selection: $s.pdfFilter) {
+                ForEach(PageFilter.allCases) { f in Text(f.label).tag(f) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            SwitchRow(title: "Last page first", isOn: $s.pdfReverse)
+            if let error = s.pageSelection.error {
+                note(error, color: s.palette.warning)
+            } else {
+                Text("Pages: \(s.selectedPages.isEmpty ? "none" : "\(s.selectedPages.count) selected")")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var extrasSection: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Printer.extras) { x in
+                    SwitchRow(title: x.label,
+                              isOn: Binding(get: { s.flag(x.key, default: x.defaultValue) },
+                                            set: { s.setFlag(x.key, $0) }))
+                }
+                Text(Printer.extrasNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, 6)
+        } label: {
+            Text("Extras (this paper)")
+                .font(.caption.weight(.semibold))
+                .tracking(1.2)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+        }
+    }
+
+    // MARK: footer
+
+    private var printFooter: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                if !s.isPDF {
+                    Stepper(value: $s.copies, in: 1...20) {
+                        Text("Copies ") + Text("\(s.copies)").monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 8)
+                Picker("Quality", selection: $s.printQuality) {
+                    ForEach(PrintQuality.allCases, id: \.self) { q in
+                        Text(q.label).tag(q)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("\(s.printQuality.note) · driver color management off")
+            }
+            HStack(spacing: 8) {
+                Button { s.startPrint(dryRun: false) } label: {
+                    HStack(spacing: 8) {
+                        if s.sendState == .sending {
+                            ProgressView().controlSize(.small)
+                        } else if s.sendState == .sent {
+                            Image(systemName: "checkmark")
+                        }
+                        Text(printButtonTitle)
+                    }
+                    .font(.title3.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!s.canPrint)
+                Button { s.startPrint(dryRun: true) } label: {
+                    Image(systemName: "doc.viewfinder")
+                        .font(.title3)
+                        .padding(.vertical, 8)
+                }
+                .controlSize(.large)
+                .disabled(!s.canPrint)
+                .help(s.isPDF ? "Preview the pages as they will print" : "Preview the print as a PDF")
+                .accessibilityLabel(s.isPDF ? "Preview pages" : "Preview PDF")
+            }
+            if let progress = s.pdfProgress {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(progress)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button("Stop", role: .destructive) { s.stopPDFPrint() }
+                        .controlSize(.small)
+                }
+            }
+            if let last = s.logText.components(separatedBy: "\n")
+                .last(where: { !$0.isEmpty && !$0.hasPrefix("lp ") }) {
+                // Just the latest plain-language message; the full detail lives on the Log tab.
+                Button { s.toggleLog() } label: {
+                    Text(last)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .help("Open the log for the full details (Cmd-L)")
+            }
+        }
     }
 
     // MARK: pieces
@@ -388,7 +436,7 @@ struct ControlsPane: View {
             }
             if s.imageURL != nil {
                 Text("\(Int(s.pixelSize.width)) × \(Int(s.pixelSize.height)) px · \(Int(s.sourceDPI)) ppi · \(s.sourceProfileName)")
-                    .font(.caption)
+                    .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
                 if s.showDateTaken { dateTakenLine }
             }
@@ -411,13 +459,13 @@ struct ControlsPane: View {
     /// The date the photo was taken, to write on the back of the print. Same style as the line above it.
     @ViewBuilder private var dateTakenLine: some View {
         if let d = s.dateTaken {
-            Text("Date photo taken: \(d.formatted(date: .abbreviated, time: .omitted))")
-                .font(.caption)
+            Text("Taken \(d.formatted(date: .abbreviated, time: .omitted))")
+                .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
                 .help("Photo taken \(d.formatted(date: .long, time: .shortened))")
         } else if !s.isPDF {
-            Text("Date photo taken: not in this file")
+            Text("No capture date in this file")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .help("This file has no capture date in its metadata")
@@ -431,23 +479,18 @@ struct ControlsPane: View {
                 .tracking(1.2)
                 .foregroundStyle(.secondary)
                 .textCase(.uppercase)
+                .accessibilityAddTraits(.isHeader)
             content()
         }
     }
 
-    /// A label on the left and a small switch on the right.
-    private func switchRow(_ title: String, _ isOn: Binding<Bool>, help: String = "", indent: Bool = false) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+    private func note(_ text: String, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.leading, indent ? 16 : 0)
-        .help(help)
+        .font(.caption)
+        .foregroundStyle(color)
     }
 
     private func subhead(_ title: String) -> some View {
@@ -554,7 +597,7 @@ struct GamutAdviceView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: strong ? "exclamationmark.triangle.fill" : "info.circle")
-                        .foregroundStyle(strong ? s.palette.accent : Color.secondary)
+                        .foregroundStyle(strong ? s.palette.warning : Color.secondary)
                     Text("About \(pctText) of this photo is outside what this paper can print. Relative keeps everything else exact; Perceptual compresses all colors to fit." + (strong ? " Those colors move a lot here, so compare both with Preview PDF." : ""))
                         .font(.caption)
                         .foregroundStyle(strong ? Color.primary : Color.secondary)
@@ -574,7 +617,7 @@ struct GamutAdviceView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 6).fill(s.palette.tile))
             .overlay(RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(strong ? s.palette.accent.opacity(0.6) : Color.clear, lineWidth: 1))
+                .strokeBorder(strong ? s.palette.warning.opacity(0.6) : Color.clear, lineWidth: 1))
         }
     }
 }
