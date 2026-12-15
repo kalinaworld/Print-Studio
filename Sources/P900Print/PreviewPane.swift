@@ -12,8 +12,9 @@ struct PreviewPane: View {
             GeometryReader { geo in
                 ZStack {
                     if let l = s.layout, let img = s.displayPreview {
-                        PagePreview(layout: l, image: (s.softProof ? s.softProofImage : nil) ?? img,
-                                    mask: s.showGamut ? s.gamutMask : nil,
+                        PagePreview(layout: l, image: (s.softProof && !s.blackAndWhite ? s.softProofImage : nil) ?? img,
+                                    mask: s.showGamut && !s.blackAndWhite ? s.gamutMask : nil,
+                                    monoTint: s.blackAndWhite ? s.bwToning.previewTint : nil,
                                     palette: s.palette,
                                     size: geo.size,
                                     // Keep ratio off: the frame is set by W and H, so no corner handles; the photo is dragged instead.
@@ -104,6 +105,8 @@ struct PagePreview: View {
     let layout: LayoutResult
     let image: NSImage
     var mask: NSImage? = nil
+    /// Black and white mode: the photo is shown in gray, tinted roughly like the chosen toning.
+    var monoTint: Color? = nil
     let palette: Palette
     let size: CGSize
     var resize: ResizeInfo? = nil
@@ -127,6 +130,8 @@ struct PagePreview: View {
                 ZStack(alignment: .topLeading) {
                     Image(nsImage: image)
                         .resizable()
+                        .grayscale(monoTint == nil ? 0 : 1)
+                        .colorMultiply(monoTint ?? .white)
                         .frame(width: r.width * scale, height: r.height * scale)
                         .offset(x: (r.minX - c.minX) * scale, y: (c.maxY - r.maxY) * scale)
                     if let m = mask {
@@ -142,6 +147,8 @@ struct PagePreview: View {
             } else {
                 Image(nsImage: image)
                     .resizable()
+                    .grayscale(monoTint == nil ? 0 : 1)
+                    .colorMultiply(monoTint ?? .white)
                     .frame(width: r.width * scale, height: r.height * scale)
                     .offset(x: r.minX * scale, y: (CGFloat(layout.pageH) - r.maxY) * scale)
                 if let m = mask {
@@ -362,5 +369,17 @@ struct EmptyDropZone: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 12)
             .strokeBorder(s.palette.line, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+    }
+}
+
+extension BlackAndWhite.Toning {
+    /// A rough on-screen idea of the toning. The driver's real toning depends on the paper and inks.
+    var previewTint: Color {
+        switch self {
+        case .neutral: return .white
+        case .cool: return Color(red: 0.93, green: 0.96, blue: 1.0)
+        case .warm: return Color(red: 1.0, green: 0.97, blue: 0.91)
+        case .sepia: return Color(red: 1.0, green: 0.91, blue: 0.76)
+        }
     }
 }

@@ -14,6 +14,9 @@ struct Tone: Equatable {
 
     var isNeutral: Bool { brightness == 0 && contrast == 0 && saturation == 0 }
 
+    /// The same adjustment with saturation left out: it has no meaning in black and white.
+    var withoutSaturation: Tone { Tone(brightness: brightness, contrast: contrast, saturation: 0) }
+
     /// Tone curve for one channel value in 0...1.
     func curve(_ x: Double) -> Double {
         var y = x

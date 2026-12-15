@@ -264,10 +264,11 @@ struct PDFPrintJob {
                     progress("Page \(p): converting (\(done + 1) of \(total))…")
                     let converted = try autoreleasepool {
                         try ColorPipeline.convertPDFPage(page, targetW: tw, targetH: th,
-                                                         paperProfile: paper.url, intent: intent,
-                                                         blackPoint: blackPoint,
-                                                         tagWithPaperProfile: tagWithPaperProfile,
-                                                         tone: tone)
+                                                         paperProfile: try ColorPipeline.target(paper: paper, driver: driver),
+                                                         intent: driver.blackAndWhite != nil ? .relative : intent,
+                                                         blackPoint: driver.blackAndWhite != nil ? true : blackPoint,
+                                                         tagWithPaperProfile: driver.blackAndWhite != nil ? false : tagWithPaperProfile,
+                                                         tone: driver.blackAndWhite != nil ? tone.withoutSaturation : tone)
                     }
                     autoreleasepool { writer.add(image: converted.image, layout: lay) }
                     inBatch.append(p)
@@ -313,7 +314,7 @@ struct PDFPrintJob {
 
         if !dryRun {
             var summary = "Sent \(sent) of \(total) page\(total == 1 ? "" : "s") from \(name) to \(queue)"
-            summary += ", converted to \(paper.name), \(intent.label)\(blackPoint ? ", black point compensation" : "")."
+            summary += ". " + ColorPipeline.describe(paper: paper, intent: intent, blackPoint: blackPoint, driver: driver)
             lines.insert(summary, at: 0)
             if stopped {
                 lines.append("Stopped. Pages already sent will still print; use Cancel all jobs to stop those too.")

@@ -134,4 +134,33 @@ final class DriverOptionsTests: XCTestCase {
             XCTAssertEqual(d.bottomMargin, 56.6, accuracy: 0.01)   // 20 mm
         }
     }
+
+    func testBlackAndWhiteModeUsesTheDriversOwnOptions() throws {
+        for printer in PrinterModel.allCases {
+            let ppd = try PPD(ppdURL(printer))
+            withPrinter(printer) {
+                for toning in BlackAndWhite.Toning.allCases {
+                    for tone in BlackAndWhite.BWTone.allCases {
+                        let d = DriverSettings(blackAndWhite: BlackAndWhite(toning: toning, tone: tone))
+                        let list = Printer.driverOptions(sheet: Printer.sheets[0], bleed: false, mediaCode: "53", driver: d)
+                        let options = Dictionary(list, uniquingKeysWith: { a, _ in a })
+                        XCTAssertEqual(options["EPIJ_Ink_"], "3", "\(printer): black and white photo mode")
+                        XCTAssertEqual(options["EPIJ_CMat"], "3", "\(printer): no driver color adjustment on top")
+                        for key in ["EPIJ_Ink_", "EPIJ_ClTn", "EPIJ_MoGm"] {
+                            guard let value = options[key] else { XCTFail("\(printer): \(key) missing"); continue }
+                            XCTAssertTrue(ppd.options[key]?.contains(value) == true,
+                                          "\(printer): \(key)=\(value) is not in the PPD")
+                        }
+                    }
+                }
+                // Color sends none of the black and white settings.
+                let color = Dictionary(Printer.driverOptions(sheet: Printer.sheets[0], bleed: false, mediaCode: "53",
+                                                             driver: DriverSettings()),
+                                       uniquingKeysWith: { a, _ in a })
+                XCTAssertEqual(color["EPIJ_Ink_"], "1")
+                XCTAssertNil(color["EPIJ_ClTn"])
+                XCTAssertNil(color["EPIJ_MoGm"])
+            }
+        }
+    }
 }

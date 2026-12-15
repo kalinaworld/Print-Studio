@@ -167,6 +167,12 @@ final class AppState: ObservableObject {
     @Published var blackPoint: Bool = true { didSet { save(); scheduleGamutRefresh() } }
     @Published var tagWithPaperProfile: Bool = false { didSet { save() } }
 
+    // Black and white: Epson's own black and white photo mode. The driver converts the photo,
+    // so intent, soft proof and the gamut check don't apply.
+    @Published var blackAndWhite = false { didSet { save(); scheduleGamutRefresh() } }
+    @Published var bwToning: BlackAndWhite.Toning = .neutral { didSet { save() } }
+    @Published var bwTone: BlackAndWhite.BWTone = .darker { didSet { save() } }
+
     // Gamut check
     /// Paints the colors the paper cannot print on the page preview.
     @Published var showGamut = false {
@@ -250,6 +256,8 @@ final class AppState: ObservableObject {
 
     private let inbox = InboxWatcher()
     private var pendingSettings: [String: String]?
+    /// True while init reads the saved settings back, so save() doesn't overwrite them halfway.
+    private var restoring = true
 
     init() {
         let d = UserDefaults.standard
@@ -269,6 +277,9 @@ final class AppState: ObservableObject {
         if d.object(forKey: "checkPrintSize") != nil { checkPrintSize = d.bool(forKey: "checkPrintSize") }
         if let v = d.string(forKey: "theme"), let t = ThemeChoice(rawValue: v) { themeChoice = t }
         if d.object(forKey: "blackPoint") != nil { blackPoint = d.bool(forKey: "blackPoint") }
+        if d.object(forKey: "blackAndWhite") != nil { blackAndWhite = d.bool(forKey: "blackAndWhite") }
+        if let v = d.string(forKey: "bwToning"), let x = BlackAndWhite.Toning(rawValue: v) { bwToning = x }
+        if let v = d.string(forKey: "bwTone"), let x = BlackAndWhite.BWTone(rawValue: v) { bwTone = x }
         if d.object(forKey: "tagV2") != nil { tagWithPaperProfile = d.bool(forKey: "tagV2") }
         if let v = d.string(forKey: "queue"), !v.isEmpty { queue = v }
         // A queue without Epson's driver (the AirPrint queue macOS adds by default) can't print here:
@@ -289,11 +300,16 @@ final class AppState: ObservableObject {
         }
         rebuildPapers()
         sessions = [PrintSession(id: activeID)]
+        restoring = false
+        save()
     }
 
     // MARK: Persistence
 
     private func save() {
+        // Each setting read in init fires its didSet; saving then would write the defaults of every
+        // setting not read yet over the saved ones.
+        guard !restoring else { return }
         let d = UserDefaults.standard
         d.set(paperID, forKey: "paperID")
         d.set(sheetID, forKey: "sheetID")
@@ -301,6 +317,9 @@ final class AppState: ObservableObject {
         d.set(intent.rawValue, forKey: "intent")
         d.set(blackPoint, forKey: "blackPoint")
         d.set(tagWithPaperProfile, forKey: "tagV2")
+        d.set(blackAndWhite, forKey: "blackAndWhite")
+        d.set(bwToning.rawValue, forKey: "bwToning")
+        d.set(bwTone.rawValue, forKey: "bwTone")
         d.set(queue, forKey: "queue")
         d.set(hAlign.rawValue, forKey: "hAlign")
         d.set(vAlign.rawValue, forKey: "vAlign")
@@ -380,7 +399,8 @@ final class AppState: ObservableObject {
         DriverSettings(quality: printQuality,
                        highSpeed: flag(\.highSpeed, default: true),
                        overcoat: flag(\.overcoat), glossSmooth: flag(\.glossSmooth), bottomEdge: flag(\.bottomEdge),
-                       feed: feed, thickPaper: flag(\.thickPaper))
+                       feed: feed, thickPaper: flag(\.thickPaper),
+                       blackAndWhite: blackAndWhite ? BlackAndWhite(toning: bwToning, tone: bwTone) : nil)
     }
 
     /// Why the current sheet, feed and layout can't print together, or nil.
@@ -813,7 +833,8 @@ final class AppState: ObservableObject {
          "overcoat": flag(\.overcoat) ? "1" : "0",
          "glossSmooth": flag(\.glossSmooth) ? "1" : "0", "bottomEdge": flag(\.bottomEdge) ? "1" : "0",
          "highSpeed": flag(\.highSpeed, default: true) ? "1" : "0",
-         "feed": feed.rawValue, "thickPaper": flag(\.thickPaper) ? "1" : "0"]
+         "feed": feed.rawValue, "thickPaper": flag(\.thickPaper) ? "1" : "0",
+         "blackAndWhite": blackAndWhite ? "1" : "0", "bwToning": bwToning.rawValue, "bwTone": bwTone.rawValue]
     }
 
     func apply(settings d: [String: String]) {
@@ -850,6 +871,10 @@ final class AppState: ObservableObject {
         if let v = d["highSpeed"] { setFlag(\.highSpeed, v == "1") }
         if !Printer.feeds.isEmpty, let v = d["feed"], let f = PaperFeed(rawValue: v) { feed = f }
         if let v = d["thickPaper"] { setFlag(\.thickPaper, v == "1") }
+        // Prints from before black and white mode existed were color.
+        blackAndWhite = d["blackAndWhite"] == "1"
+        if let v = d["bwToning"], let x = BlackAndWhite.Toning(rawValue: v) { bwToning = x }
+        if let v = d["bwTone"], let x = BlackAndWhite.BWTone(rawValue: v) { bwTone = x }
     }
 
     /// Loads a saved copy of a past print back in with the settings it was printed with.

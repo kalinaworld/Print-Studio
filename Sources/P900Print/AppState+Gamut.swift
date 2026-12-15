@@ -18,7 +18,8 @@ extension AppState {
     private func runGamutRefresh() {
         gamutGen += 1
         let gen = gamutGen
-        guard let img = displayPreview, let paper = selectedPaper else {
+        // Black and white: the driver converts the photo, so there is no paper gamut to check here.
+        guard !blackAndWhite, let img = displayPreview, let paper = selectedPaper else {
             gamutReport = nil
             gamutMask = nil
             gamutOverlayFraction = nil
@@ -127,6 +128,9 @@ extension AppState {
 
     /// The line under the page preview that says the picture is a soft proof.
     var proofLegend: String? {
+        guard !blackAndWhite else {
+            return imageURL == nil ? nil : "Black and white preview. \(bwToning.label) toning is shown roughly; the driver makes the real print."
+        }
         guard softProof, imageURL != nil else { return nil }
         guard softProofImage != nil else { return "Rendering soft proof…" }
         let paper = selectedPaper?.name ?? "this paper"
@@ -138,7 +142,7 @@ extension AppState {
 
     /// The line under the page preview that explains the overlay colors.
     var gamutLegend: String? {
-        guard showGamut, imageURL != nil else { return nil }
+        guard showGamut, !blackAndWhite, imageURL != nil else { return nil }
         let paper = selectedPaper?.name ?? "this paper"
         guard let f = gamutOverlayFraction, gamutMask != nil else { return "Checking gamut…" }
         if f <= 0 { return "Nothing in this photo falls outside what \(paper) can print (\(intent.label))." }

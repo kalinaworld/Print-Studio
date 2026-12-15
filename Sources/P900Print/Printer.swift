@@ -179,9 +179,10 @@ extension PrinterProfile {
                 ("EPIJ_Size", sheet.epijSize ?? ""),
                 ("EPIJ_PSrc", source),
                 ("EPIJ_Medi", mediaCode),
-                ("EPIJ_Ink_", "1"),                         // EPSON PrecisionDot
+                ("EPIJ_Ink_", driver.inkCode),              // 1 = EPSON PrecisionDot, 3 = Advanced B&W Photo
                 ("EPIJ_Mode", "3"),                         // Advanced
                 ("EPIJ_CMat", "3"),                         // Off (No Color Management)
+            ] + driver.blackAndWhiteOptions + [
                 ("EPIJ_PrntMode", driver.quality.prtMode),  // Max Quality = 4, High Quality = 3
                 ("EPIJ_Qual", driver.quality.qual),         // SuperPhoto 5760 dpi = 52, Photo 1440 dpi = 36
                 ("EPIJ_Bi_D", driver.highSpeed ? "1" : "0"), // High Speed (bidirectional)
@@ -278,9 +279,10 @@ extension PrinterProfile {
                 ("EPIJ_PSrc", pageSetup),
                 ("EPIJ_FdSo", driver.feed.feedSource),
                 ("EPIJ_Medi", mediaCode),
-                ("EPIJ_Ink_", "1"),                                // Color
+                ("EPIJ_Ink_", driver.inkCode),                     // 1 = Color, 3 = Black and White Photo
                 ("EPIJ_Mode", "3"),                                // Custom (not Automatic)
                 ("EPIJ_CMat", "3"),                                // Off (No Color Adjustment)
+            ] + driver.blackAndWhiteOptions + [
                 ("EPIJ_Qual", driver.quality.qual),                // Best Quality = 307, High Quality = 306
                 ("Resolution", "720x720dpi"),                      // the PPD's 360 dpi default is too coarse for photos
                 ("EPIJ_OPT_Bi_D", driver.highSpeed ? "1" : "0"),   // Bidirectional printing
@@ -320,6 +322,14 @@ enum Printer {
     static var defaultProfile: String { profile.defaultProfile }
     static var otherPrinterHints: [String] { profile.otherPrinterHints }
     static var requiresEpsonDriver: Bool { profile.requiresEpsonDriver }
+
+    /// What Epson's driver calls its black and white photo mode on this printer.
+    static var blackAndWhiteName: String {
+        switch current {
+        case .p900: return "Advanced B&W Photo"
+        case .et8550: return "Black and White Photo"
+        }
+    }
 
     static func mediaName(_ code: String) -> String {
         mediaTypes.first(where: { $0.code == code })?.name ?? "Media \(code)"
@@ -496,6 +506,19 @@ struct DriverSettings {
     // ET-8550
     var feed: PaperFeed = .auto
     var thickPaper = false
+    /// Set for Epson's black and white photo mode (P900: Advanced B&W Photo, ET-8550: Black and White Photo).
+    /// The driver then makes the black and white itself, from an sRGB image, with its gray inks.
+    var blackAndWhite: BlackAndWhite? = nil
+
+    /// EPIJ_Ink_: 1 is color, 3 is the black and white photo mode. Same codes on both printers.
+    var inkCode: String { blackAndWhite == nil ? "1" : "3" }
+
+    /// The black and white mode's own settings; nothing in color.
+    var blackAndWhiteOptions: [(String, String)] {
+        guard let bw = blackAndWhite else { return [] }
+        return [("EPIJ_ClTn", bw.toning.code),   // Color Toning
+                ("EPIJ_MoGm", bw.tone.code)]     // Tone
+    }
 
     /// Bottom margin the layout must keep clear for this feed, points.
     var bottomMargin: Double { feed == .rearSlot ? Printer.rearSlotBottomMargin : 0 }
@@ -512,5 +535,46 @@ struct DriverSettings {
             return "The \(Printer.model) driver has no borderless \(sheet.name). Use Fit or Custom instead."
         }
         return nil
+    }
+}
+
+// MARK: - Black and white photo mode
+
+/// Epson's black and white photo settings the app offers. The rest of the driver's controls (brightness,
+/// contrast, shadow and highlight tonality, density) stay at the driver's defaults; brightness and contrast
+/// are the app's own sliders, applied before the image is sent.
+struct BlackAndWhite: Equatable {
+    var toning: Toning = .neutral
+    var tone: BWTone = .darker
+
+    /// EPIJ_ClTn. "Current Settings" (255) is left out: it depends on the printer's panel.
+    enum Toning: String, CaseIterable, Identifiable {
+        case neutral, cool, warm, sepia
+        var id: String { rawValue }
+        var code: String {
+            switch self {
+            case .neutral: return "0"
+            case .cool: return "1"
+            case .warm: return "2"
+            case .sepia: return "3"
+            }
+        }
+        var label: String { rawValue.capitalized }
+    }
+
+    /// EPIJ_MoGm. The driver's default is Darker.
+    enum BWTone: String, CaseIterable, Identifiable {
+        case darkest, darker, dark, normal, light
+        var id: String { rawValue }
+        var code: String {
+            switch self {
+            case .darkest: return "0"
+            case .darker: return "1"
+            case .dark: return "2"
+            case .normal: return "3"
+            case .light: return "4"
+            }
+        }
+        var label: String { rawValue.capitalized }
     }
 }

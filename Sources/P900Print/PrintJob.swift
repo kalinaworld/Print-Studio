@@ -30,20 +30,21 @@ struct PrintJob {
             lines.append("Resampled to \(tw) x \(th) px (\(Int(Printer.targetPPI)) ppi).")
         }
 
+        let bw = driver.blackAndWhite != nil
         let converted = try ColorPipeline.convert(url: imageURL,
                                                   targetW: tw, targetH: th,
-                                                  paperProfile: paper.url,
-                                                  intent: intent,
-                                                  blackPoint: blackPoint,
-                                                  tagWithPaperProfile: tagWithPaperProfile,
-                                                  tone: tone)
+                                                  paperProfile: try ColorPipeline.target(paper: paper, driver: driver),
+                                                  intent: bw ? .relative : intent,
+                                                  blackPoint: bw ? true : blackPoint,
+                                                  tagWithPaperProfile: bw ? false : tagWithPaperProfile,
+                                                  tone: bw ? tone.withoutSaturation : tone)
         lines.append(contentsOf: converted.notes)
         var toneNotes: [String] = []
         if tone.brightness != 0 { toneNotes.append(String(format: "brightness %+d", Int(tone.brightness.rounded()))) }
         if tone.contrast != 0 { toneNotes.append(String(format: "contrast %+d", Int(tone.contrast.rounded()))) }
-        if tone.saturation != 0 { toneNotes.append(String(format: "saturation %+d", Int(tone.saturation.rounded()))) }
+        if tone.saturation != 0 && !bw { toneNotes.append(String(format: "saturation %+d", Int(tone.saturation.rounded()))) }
         if !toneNotes.isEmpty { lines.append("Adjusted: " + toneNotes.joined(separator: ", ") + ".") }
-        lines.append("Converted to \(paper.name), \(intent.label)\(blackPoint ? ", black point compensation" : "").")
+        lines.append(ColorPipeline.describe(paper: paper, intent: intent, blackPoint: blackPoint, driver: driver))
 
         let pdf = try PDFWriter.write(image: converted.image, layout: layout, title: imageURL.displayName)
 

@@ -253,27 +253,17 @@ struct ControlsPane: View {
 
     private var colorSection: some View {
         section("Color") {
-            Picker("Rendering intent", selection: $s.intent) {
-                ForEach(Intent.allCases) { i in
-                    Text(i.label).tag(i)
-                }
+            Picker("Color mode", selection: $s.blackAndWhite) {
+                Text("Color").tag(false)
+                Text("Black & White").tag(true)
             }
+            .pickerStyle(.segmented)
             .labelsHidden()
-            GamutAdviceView()
-            SwitchRow(title: "Black point compensation", isOn: $s.blackPoint,
-                      help: "Maps the photo's darkest black to the paper's darkest black so shadows keep their detail")
-
-            subhead("Preview")
-            SwitchRow(title: "Soft proof", isOn: $s.softProof,
-                      help: "Shows the photo on screen as the chosen paper and intent will render it, using the same conversion as the print")
-            if s.softProof {
-                SwitchRow(title: "Simulate paper white and black", isOn: $s.simulatePaper,
-                          help: "Keeps the paper's own white and black instead of mapping them to screen white and black",
-                          indent: true,
-                          info: "Keeps the paper's own white and black instead of mapping them to screen white and black. Matte papers look flatter and a little warmer, like the real print.")
+            if s.blackAndWhite {
+                blackAndWhiteControls
+            } else {
+                colorControls
             }
-            SwitchRow(title: "Highlight colors it can't print", isOn: $s.showGamut,
-                      help: "Paints the out-of-gamut colors on the page preview, using the paper and intent chosen here")
 
             HStack(spacing: 4) {
                 subhead("Adjust")
@@ -282,11 +272,72 @@ struct ControlsPane: View {
                 Spacer()
                 Button("Reset all") { s.brightness = 0; s.contrast = 0; s.saturation = 0 }
                     .controlSize(.small)
-                    .disabled(s.tone.isNeutral)
+                    .disabled(s.blackAndWhite ? s.tone.withoutSaturation.isNeutral : s.tone.isNeutral)
             }
             ToneSlider(title: "Brightness", value: $s.brightness)
             ToneSlider(title: "Contrast", value: $s.contrast)
-            ToneSlider(title: "Saturation", value: $s.saturation)
+            if !s.blackAndWhite {
+                ToneSlider(title: "Saturation", value: $s.saturation)
+            }
+        }
+    }
+
+    @ViewBuilder private var colorControls: some View {
+        Picker("Rendering intent", selection: $s.intent) {
+            ForEach(Intent.allCases) { i in
+                Text(i.label).tag(i)
+            }
+        }
+        .labelsHidden()
+        GamutAdviceView()
+        SwitchRow(title: "Black point compensation", isOn: $s.blackPoint,
+                  help: "Maps the photo's darkest black to the paper's darkest black so shadows keep their detail")
+
+        subhead("Preview")
+        SwitchRow(title: "Soft proof", isOn: $s.softProof,
+                  help: "Shows the photo on screen as the chosen paper and intent will render it, using the same conversion as the print")
+        if s.softProof {
+            SwitchRow(title: "Simulate paper white and black", isOn: $s.simulatePaper,
+                      help: "Keeps the paper's own white and black instead of mapping them to screen white and black",
+                      indent: true,
+                      info: "Keeps the paper's own white and black instead of mapping them to screen white and black. Matte papers look flatter and a little warmer, like the real print.")
+        }
+        SwitchRow(title: "Highlight colors it can't print", isOn: $s.showGamut,
+                  help: "Paints the out-of-gamut colors on the page preview, using the paper and intent chosen here")
+    }
+
+    @ViewBuilder private var blackAndWhiteControls: some View {
+        HStack(spacing: 4) {
+            Text("Epson \(Printer.blackAndWhiteName)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            InfoButton(text: "The driver makes the black and white itself and prints it mostly with the gray and black inks, which gives neutral grays and smooth tones. The paper profile and rendering intent aren't used; the media type still is.")
+                .controlSize(.small)
+        }
+        HStack {
+            Text("Toning")
+            Spacer(minLength: 8)
+            Picker("Toning", selection: $s.bwToning) {
+                ForEach(BlackAndWhite.Toning.allCases) { x in
+                    Text(x.label).tag(x)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
+        HStack {
+            Text("Tone")
+            InfoButton(text: "The driver's tone curve. Darker is Epson's default; Normal and Light open up the shadows.")
+                .controlSize(.small)
+            Spacer(minLength: 8)
+            Picker("Tone", selection: $s.bwTone) {
+                ForEach(BlackAndWhite.BWTone.allCases) { x in
+                    Text(x.label).tag(x)
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
         }
     }
 
