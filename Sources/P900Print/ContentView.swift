@@ -418,20 +418,52 @@ struct ControlsPane: View {
                         Button("Edit…") { showPapers = true }
                     }
                     if let p = s.selectedPaper {
-                        Text("Printer media: \(P900.mediaName(p.mediaCode))")
+                        Text("Printer media: \(Printer.mediaName(p.mediaCode))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
 
                 section("Sheet") {
-                    Picker("", selection: $s.sheetID) {
-                        ForEach(SheetSize.all) { sh in
-                            Text(sh.label).tag(sh.id)
+                    HStack {
+                        if SheetSize.all.count <= 5 {
+                            Picker("", selection: $s.sheetID) {
+                                ForEach(SheetSize.all) { sh in
+                                    Text(sh.label).tag(sh.id)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                        } else {
+                            Picker("", selection: $s.sheetID) {
+                                ForEach(SheetSize.all) { sh in
+                                    Text(sh.label).tag(sh.id)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    if !Printer.feeds.isEmpty {
+                        Picker("Feed", selection: Binding(get: { s.feed }, set: { s.feed = $0 })) {
+                            ForEach(Printer.feeds) { f in
+                                Text(f.label).tag(f)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        Text(s.feed.note)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let problem = s.feedProblem {
+                        Text(problem)
+                            .font(.caption)
+                            .foregroundStyle(Color.orange)
+                    } else if s.mode == .bleed && Printer.borderlessExtra == 0 {
+                        Text("Borderless: Epson enlarges the page slightly, so a few millimeters are trimmed off each edge.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Picker("", selection: $s.orientation) {
                         ForEach(PaperOrientation.allCases) { o in
                             Text(o.label).tag(o)
@@ -651,7 +683,7 @@ struct ControlsPane: View {
                         Button(role: .destructive) { s.cancelAllJobs() } label: {
                             Text("Cancel all jobs").frame(maxWidth: .infinity)
                         }
-                        .help("Clears every job from the P900 print queue")
+                        .help("Clears every job from the \(Printer.model) print queue")
                     }
                     .controlSize(.large)
                     Picker("", selection: $s.printQuality) {
@@ -668,15 +700,11 @@ struct ControlsPane: View {
 
                 DisclosureGroup("Extras (this paper)") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Toggle("Black Enhance Overcoat", isOn: Binding(get: { s.flag(\.overcoat) },
-                                                                      set: { s.setFlag(\.overcoat, $0) }))
-                        Toggle("Gloss Smoothing", isOn: Binding(get: { s.flag(\.glossSmooth) },
-                                                               set: { s.setFlag(\.glossSmooth, $0) }))
-                        Toggle("Bottom edge quality priority", isOn: Binding(get: { s.flag(\.bottomEdge) },
-                                                                            set: { s.setFlag(\.bottomEdge, $0) }))
-                        Toggle("High speed (prints both directions)", isOn: Binding(get: { s.flag(\.highSpeed, default: true) },
-                                                                                   set: { s.setFlag(\.highSpeed, $0) }))
-                        Text("These change how much ink goes down, so a custom profile may match a little less closely. Off by default.")
+                        ForEach(Printer.extras) { x in
+                            Toggle(x.label, isOn: Binding(get: { s.flag(x.key, default: x.defaultValue) },
+                                                          set: { s.setFlag(x.key, $0) }))
+                        }
+                        Text(Printer.extrasNote)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -919,7 +947,7 @@ struct PapersSheet: View {
                     Text(p.name)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Picker("", selection: Binding(get: { p.mediaCode }, set: { s.setMedia(p.id, $0) })) {
-                        ForEach(P900.mediaTypes) { m in
+                        ForEach(Printer.mediaTypes) { m in
                             Text(m.name).tag(m.code)
                         }
                     }

@@ -140,13 +140,15 @@ struct LayoutSettings {
     var half: HalfPosition
     var cropMarks: Bool
     var halfSize: Double
+    var bottomMargin: Double = 0   // extra room the paper feed needs at the sheet bottom (ET-8550 rear slot)
 
     func layout(sheet: SheetSize, pixels: CGSize, dpi: Double) -> LayoutResult {
         LayoutEngine.compute(sheet: sheet, mode: mode, orientation: orientation,
                              pixels: pixels, dpi: dpi,
                              borderInches: border, customScale: customScale,
                              hAlign: hAlign, vAlign: vAlign, half: half,
-                             cropMarks: cropMarks, halfLongInches: halfSize)
+                             cropMarks: cropMarks, halfLongInches: halfSize,
+                             bottomMargin: bottomMargin)
     }
 }
 
@@ -165,7 +167,7 @@ final class MultiPagePDF {
     private(set) var count = 0
 
     init(title: String) throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("P900Print", isDirectory: true)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(AppConfig.dataFolder, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let safe = title.replacingOccurrences(of: "/", with: "-")
         url = dir.appendingPathComponent("\(safe)-\(UUID().uuidString.prefix(8)).pdf")
@@ -208,12 +210,7 @@ struct PDFPrintJob {
     let tagWithPaperProfile: Bool
     let queue: String
     let copies: Int
-    let frontFeed: Bool
-    let overcoat: Bool
-    let glossSmooth: Bool
-    let bottomEdge: Bool
-    let highSpeed: Bool
-    let quality: PrintQuality
+    let driver: DriverSettings
     let tone: Tone
 
     struct Outcome {
@@ -255,13 +252,13 @@ struct PDFPrintJob {
                         continue
                     }
                     let size = PDFPages.pageSize(page)
-                    let px = CGSize(width: (Double(size.width) / 72 * P900.targetPPI).rounded(),
-                                    height: (Double(size.height) / 72 * P900.targetPPI).rounded())
-                    let lay = settings.layout(sheet: sheet, pixels: px, dpi: P900.targetPPI)
+                    let px = CGSize(width: (Double(size.width) / 72 * Printer.targetPPI).rounded(),
+                                    height: (Double(size.height) / 72 * Printer.targetPPI).rounded())
+                    let lay = settings.layout(sheet: sheet, pixels: px, dpi: Printer.targetPPI)
                     if firstLayout == nil { firstLayout = lay }
                     bleed = lay.bleed
-                    let tw = max(16, Int((Double(lay.rect.width) / 72 * P900.targetPPI).rounded()))
-                    let th = max(16, Int((Double(lay.rect.height) / 72 * P900.targetPPI).rounded()))
+                    let tw = max(16, Int((Double(lay.rect.width) / 72 * Printer.targetPPI).rounded()))
+                    let th = max(16, Int((Double(lay.rect.height) / 72 * Printer.targetPPI).rounded()))
                     progress("Page \(p): converting (\(done + 1) of \(total))…")
                     let converted = try autoreleasepool {
                         try ColorPipeline.convertPDFPage(page, targetW: tw, targetH: th,
@@ -299,9 +296,7 @@ struct PDFPrintJob {
                 progress("Sending \(label) to the printer…")
                 let r = try Spooler.submit(pdf: pdf, queue: queue, sheet: sheet, bleed: bleed,
                                            mediaCode: paper.mediaCode, copies: 1,
-                                           frontFeed: frontFeed, overcoat: overcoat,
-                                           glossSmooth: glossSmooth, bottomEdge: bottomEdge, highSpeed: highSpeed,
-                                           quality: quality, title: "\(name) \(label)")
+                                           driver: driver, title: "\(name) \(label)")
                 // CUPS has its own copy of the file now.
                 try? FileManager.default.removeItem(at: pdf)
                 if let range = r.range(of: "request id is ") {

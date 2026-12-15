@@ -13,7 +13,7 @@ enum SelfTest {
             return 2
         }
         let outDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
-        let wanted = args.count > idx + 2 ? args[idx + 2] : "cifa_p900_ragphot310_m_bk.icc"
+        let wanted = args.count > idx + 2 ? args[idx + 2] : Printer.defaultProfile
         do {
             try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             return try execute(outDir: outDir, wanted: wanted)

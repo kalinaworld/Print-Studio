@@ -55,6 +55,31 @@ and opens when the build finishes. Run the same command again after you download
 
 Because you built it on your own Mac, macOS does not show the "unidentified developer" warning.
 
+#### Other printers and app names
+
+The same code also builds for the Epson ET-8550. Pick the printer, and optionally the app's name, when you build:
+
+    ./build.sh --printer et8550                     # ~/Applications/Print Studio ET-8550.app
+    ./build.sh --printer et8550 --name "My Studio"  # ~/Applications/My Studio.app
+
+Each name is its own app, with its own settings, papers, print history and Photoshop inbox, so a P900 build and an
+ET-8550 build can sit side by side. A plain `./build.sh` builds Kalina Print Studio for the SC-P900, as always.
+The build prints the path of a Photoshop script made for that app (File > Scripts > Browse… in Photoshop).
+
+The ET-8550 build:
+
+- Uses the queue that runs Epson's "EPSON ET-8550 Series" driver, and refuses an AirPrint queue, which ignores the
+  paper and quality settings.
+- Reads Epson's ET-8550 profiles from `/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles`, and
+  starts with profiles made for other printers hidden.
+- Adds a Feed menu (Auto, cassettes, rear feeder, rear slot), remembered per paper. The rear slot keeps a 20 mm
+  bottom margin and has no borderless printing.
+- Has 4 × 6, 5 × 7, 8 × 10, 8.5 × 11, 11 × 14, 12 × 18 and 13 × 19 sheets. 11 × 14 and 12 × 18 are custom sizes to the
+  driver, so they can't print borderless.
+- Prints at Best or High quality, 720 dpi. Extras are Thick paper and High speed.
+- Matte Hahnemühle papers default to Velvet Fine Art and glossy ones to Premium Semigloss, as on Hahnemühle's
+  ET-8550 charts.
+
 ### 4. Try it without paper
 
 Open a photo with Cmd-O and press "Preview PDF". It shows exactly what would be sent to the printer, and nothing

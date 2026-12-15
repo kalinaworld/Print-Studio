@@ -13,6 +13,10 @@
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
+    <!-- Set by build.sh (--printer, --name). These are the values for the original P900 build. -->
+    <key>PrintStudioPrinter</key><string>p900</string>
+    <key>PrintStudioDataFolder</key><string>P900Print</string>
+    <key>PrintStudioHistoryFolder</key><string>P900 Print History</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

@@ -14,13 +14,13 @@ struct P900PrintApp: App {
     }
 
     var body: some Scene {
-        Window("Kalina Print Studio", id: "main") {
+        Window(AppConfig.appName, id: "main") {
             ContentView()
                 .environmentObject(state)
         }
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Kalina Print Studio") { Support.showAbout() }
+                Button("About \(AppConfig.appName)") { Support.showAbout() }
             }
             CommandGroup(replacing: .help) {
                 Button("Support Print Studio…") { NSWorkspace.shared.open(Support.shopURL) }

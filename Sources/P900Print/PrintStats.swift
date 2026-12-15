@@ -6,21 +6,52 @@ import ImageIO
 // MARK: - Ink constants
 
 enum Ink {
-    static let names = ["Matte Black", "Photo Black", "Gray", "Light Gray", "Cyan",
-                        "Vivid Magenta", "Light Cyan", "Vivid Light Magenta", "Yellow", "Violet"]
-    static let rgb: [(Double, Double, Double)] = [
-        (0.20, 0.20, 0.20), (0.0, 0.0, 0.0), (0.60, 0.60, 0.60), (0.75, 0.75, 0.75),
-        (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-        (1.0, 0.95, 0.0), (0.18, 0.19, 0.57),
-    ]
+    /// In the order the printer reports them over IPP (marker-names). The two blacks are always first.
+    static var names: [String] {
+        switch Printer.current {
+        case .p900: return ["Matte Black", "Photo Black", "Gray", "Light Gray", "Cyan",
+                            "Vivid Magenta", "Light Cyan", "Vivid Light Magenta", "Yellow", "Violet"]
+        case .et8550: return ["Matte Black", "Photo Black", "Cyan", "Yellow", "Magenta", "Gray"]   // MB PB C Y M GY
+        }
+    }
+    static var rgb: [(Double, Double, Double)] {
+        switch Printer.current {
+        case .p900: return [
+            (0.20, 0.20, 0.20), (0.0, 0.0, 0.0), (0.60, 0.60, 0.60), (0.75, 0.75, 0.75),
+            (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
+            (1.0, 0.95, 0.0), (0.18, 0.19, 0.57),
+        ]
+        case .et8550: return [
+            (0.20, 0.20, 0.20), (0.0, 0.0, 0.0), (0.0, 0.68, 0.94),
+            (1.0, 0.95, 0.0), (0.93, 0.0, 0.55), (0.60, 0.60, 0.60),
+        ]
+        }
+    }
     /// Brighter versions of the swatches for drawing on the dark UI (the two blacks and Violet vanish otherwise).
-    static let display: [(Double, Double, Double)] = [
-        (0.42, 0.44, 0.47), (0.13, 0.13, 0.14), (0.60, 0.60, 0.60), (0.78, 0.78, 0.78),
-        (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-        (1.0, 0.95, 0.0), (0.32, 0.34, 0.85),
-    ]
-    /// The P900 prints with Matte Black on matte papers and Photo Black on glossy ones.
-    static let matteCodes: Set<String> = ["183", "53", "88", "17", "181", "14", "2", "155"]
+    static var display: [(Double, Double, Double)] {
+        switch Printer.current {
+        case .p900: return [
+            (0.42, 0.44, 0.47), (0.13, 0.13, 0.14), (0.60, 0.60, 0.60), (0.78, 0.78, 0.78),
+            (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
+            (1.0, 0.95, 0.0), (0.32, 0.34, 0.85),
+        ]
+        case .et8550: return [
+            (0.42, 0.44, 0.47), (0.13, 0.13, 0.14), (0.0, 0.68, 0.94),
+            (1.0, 0.95, 0.0), (0.93, 0.0, 0.55), (0.70, 0.70, 0.70),
+        ]
+        }
+    }
+    /// The P900 prints with Matte Black on matte papers and Photo Black on glossy ones, and swaps between them.
+    /// The ET-8550 has both loaded all the time: pigment Matte Black for plain paper, envelopes and
+    /// documents, dye Photo Black for photo papers. Nothing is swapped or purged.
+    static var matteCodes: Set<String> {
+        switch Printer.current {
+        case .p900: return ["183", "53", "88", "17", "181", "14", "2", "155"]
+        case .et8550: return ["0", "142", "93", "187"]
+        }
+    }
+    /// Whether going between the two blacks costs ink, so the stats count the switches.
+    static var tracksBlackSwitches: Bool { Printer.current == .p900 }
     static func blackInk(forMedia code: String) -> String {
         matteCodes.contains(code) ? "Matte Black" : "Photo Black"
     }
@@ -157,7 +188,7 @@ final class PrintStats: ObservableObject {
 
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        dir = base.appendingPathComponent("P900Print", isDirectory: true)
+        dir = base.appendingPathComponent(AppConfig.dataFolder, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         records = load("prints.json")
         for i in records.indices { records[i].paper = PaperCatalog.currentName(records[i].paper) }
@@ -241,7 +272,7 @@ final class PrintStats: ObservableObject {
     // MARK: Recording
 
     static let historyRoot: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Pictures/P900 Print History", isDirectory: true)
+        .appendingPathComponent("Pictures/\(AppConfig.historyFolder)", isDirectory: true)
 
     func openHistoryFolder() {
         try? FileManager.default.createDirectory(at: Self.historyRoot, withIntermediateDirectories: true)

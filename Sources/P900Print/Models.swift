@@ -1,74 +1,6 @@
 import Foundation
 import CoreGraphics
 
-// MARK: - Epson P900 driver constants (taken from the installed PPD)
-
-struct MediaType: Identifiable, Hashable {
-    let code: String
-    let name: String
-    var id: String { code }
-}
-
-enum P900 {
-    static let defaultQueue = "EPSON_SC_P900_Series"
-
-    /// EPIJ_Medi codes from the P900 PPD.
-    static let mediaTypes: [MediaType] = [
-        MediaType(code: "183", name: "Fine Art Matte"),
-        MediaType(code: "27", name: "Ultra Premium Photo Paper Luster"),
-        MediaType(code: "157", name: "Baryta"),
-        MediaType(code: "13", name: "Premium Photo Paper Glossy"),
-        MediaType(code: "15", name: "Premium Photo Paper Semigloss"),
-        MediaType(code: "145", name: "Photo Paper Glossy"),
-        MediaType(code: "53", name: "Velvet Fine Art Paper"),
-        MediaType(code: "88", name: "UltraSmooth Fine Art Paper"),
-        MediaType(code: "17", name: "Watercolor Paper Radiant White"),
-        MediaType(code: "181", name: "Washi"),
-        MediaType(code: "14", name: "Ultra Premium Presentation Paper Matte"),
-        MediaType(code: "2", name: "Presentation Paper Matte"),
-        MediaType(code: "153", name: "Canvas Satin"),
-        MediaType(code: "155", name: "Canvas Matte"),
-        MediaType(code: "106", name: "Proofing Paper White Semimatte"),
-    ]
-
-    static func mediaName(_ code: String) -> String {
-        mediaTypes.first(where: { $0.code == code })?.name ?? "Media \(code)"
-    }
-
-    /// Pixels per inch the image is resampled to before color conversion.
-    static let targetPPI: Double = 360
-}
-
-// MARK: - Sheet sizes
-
-struct SheetSize: Identifiable {
-    let id: String
-    let label: String
-    let ppdName: String     // PageSize value in the PPD
-    let epijSize: String    // EPIJ_Size value
-    let paperW: Double      // points, portrait
-    let paperH: Double
-    let margin: Double      // driver margin on every side, points
-    var markScale: Double = 1   // crop mark size relative to the standard marks; smaller sheets get smaller marks
-
-    /// "Borderless, Retain Size" pages are 14 pt larger than the paper on every side.
-    static let bleedExtra: Double = 14
-
-    var bleedW: Double { paperW + 2 * SheetSize.bleedExtra }
-    var bleedH: Double { paperH + 2 * SheetSize.bleedExtra }
-
-    static let all: [SheetSize] = [
-        SheetSize(id: "4x6", label: "4 × 6", ppdName: "EPKG", epijSize: "74",
-                  paperW: 288, paperH: 432, margin: 8.4, markScale: 0.5),
-        SheetSize(id: "letter", label: "8.5 × 11", ppdName: "Letter", epijSize: "4",
-                  paperW: 612, paperH: 792, margin: 8.4, markScale: 0.75),
-        SheetSize(id: "13x19", label: "13 × 19", ppdName: "EP13x19", epijSize: "10",
-                  paperW: 932.6, paperH: 1369.2, margin: 8.4),
-        SheetSize(id: "17x22", label: "17 × 22", ppdName: "EPUS_C", epijSize: "37",
-                  paperW: 1224, paperH: 1584, margin: 8.4),
-    ]
-}
-
 // MARK: - Simple enums
 
 enum LayoutMode: String, CaseIterable, Identifiable {
@@ -234,7 +166,8 @@ enum LayoutEngine {
                         vAlign: VAlign,
                         half: HalfPosition,
                         cropMarks: Bool,
-                        halfLongInches: Double = 0) -> LayoutResult {
+                        halfLongInches: Double = 0,
+                        bottomMargin: Double = 0) -> LayoutResult {
         let pw = max(Double(pixels.width), 1)
         let ph = max(Double(pixels.height), 1)
         let aspect = pw / ph
@@ -256,6 +189,17 @@ enum LayoutEngine {
         let pageW = landscape ? canvasH : canvasW
         let pageH = landscape ? canvasW : canvasH
 
+        // Printable area inside margin m. A feed that needs more room at the bottom of the sheet (the
+        // ET-8550 rear slot needs 20 mm) gets it there. The sheet is fed portrait, so the canvas bottom
+        // is the page's left edge when the page is turned for landscape.
+        let extra = bleed ? 0 : max(bottomMargin - sheet.margin, 0)
+        func printable(_ m: Double) -> CGRect {
+            let left = m + (landscape ? extra : 0)
+            let bottom = m + (landscape ? 0 : extra)
+            return CGRect(x: left, y: bottom,
+                          width: max(pageW - left - m, 1), height: max(pageH - bottom - m, 1))
+        }
+
         var rect: CGRect
         var other: CGRect? = nil
         var halfMaxLong: Double? = nil
@@ -263,8 +207,7 @@ enum LayoutEngine {
 
         switch mode {
         case .fit:
-            let m = sheet.margin + markInset + b
-            let avail = CGRect(x: m, y: m, width: max(pageW - 2 * m, 1), height: max(pageH - 2 * m, 1))
+            let avail = printable(sheet.margin + markInset + b)
             var w = Double(avail.width)
             var h = w / aspect
             if h > Double(avail.height) {
@@ -286,14 +229,14 @@ enum LayoutEngine {
             let w = pw / useDPI * 72 * max(customScale, 0.01)
             let h = ph / useDPI * 72 * max(customScale, 0.01)
             let m = sheet.margin + markInset
-            let avail = CGRect(x: m, y: m, width: pageW - 2 * m, height: pageH - 2 * m)
+            // Not clamped to 1 like the others: a negative size lets place() center an oversized photo as before.
+            let avail = extra > 0 ? printable(m) : CGRect(x: m, y: m, width: pageW - 2 * m, height: pageH - 2 * m)
             let t = place(w + 2 * b, h + 2 * b, in: avail, hAlign: hAlign, vAlign: vAlign)
             rect = t.insetBy(dx: CGFloat(b), dy: CGFloat(b))
 
         case .half:
             let gap = marks ? halfGapWithMarks(markScale: sheet.markScale) : halfGap
-            let m = sheet.margin + markInset
-            let area = CGRect(x: m, y: m, width: max(pageW - 2 * m, 1), height: max(pageH - 2 * m, 1))
+            let area = printable(sheet.margin + markInset)
             let cellH = max((Double(area.height) - gap) / 2, 1)
             let cellW = max((Double(area.width) - gap) / 2, 1)
             let cell: CGRect
@@ -370,6 +313,8 @@ struct PaperOverride: Codable {
     var glossSmooth: Bool?   // Gloss Smoothing
     var bottomEdge: Bool?    // Bottom Edge Print Quality Priority
     var highSpeed: Bool?     // bidirectional printing (driver default in this app: on)
+    var feed: String?        // ET-8550: PaperFeed raw value, where this paper is usually loaded
+    var thickPaper: Bool?    // ET-8550: "Thick paper and envelopes", raises the head to avoid scuffs
 }
 
 enum PaperCatalog {
@@ -384,6 +329,12 @@ enum PaperCatalog {
         let epsonPrefix = "Epson_SC-P900_700_"
         if base.hasPrefix(epsonPrefix) {
             return "Epson " + splitCamel(String(base.dropFirst(epsonPrefix.count)))
+        }
+        // Epson's ET-8550 profiles, installed with the driver: "EPSON ET-8550 L8180 Series Premium Glossy"
+        let etPrefix = "EPSON ET-8550 L8180 Series "
+        if base.hasPrefix(etPrefix) {
+            let rest = String(base.dropFirst(etPrefix.count))
+            return rest == "Standard" ? "Plain paper (Epson)" : "Epson " + rest
         }
         if base.hasPrefix("RR ") {
             let rest = String(base.dropFirst(3)).replacingOccurrences(of: " EpP900", with: "")
@@ -416,6 +367,7 @@ enum PaperCatalog {
     /// First guess at the Epson media type for a profile. Editable in the app.
     /// Uses the paper maker's published SC-P900 setting when there is one, and a guess by paper type otherwise.
     static func guessMedia(for file: String) -> String {
+        if Printer.current == .et8550 { return guessET8550Media(for: file) }
         if let m = makerMedia(for: file) { return m }
         let n = file.lowercased()
         if n.contains("baryta") { return "157" }
@@ -520,9 +472,42 @@ enum PaperCatalog {
         return nil
     }
 
+    /// ET-8550 media type by paper kind. The driver has no luster or baryta setting; Epson pairs its
+    /// Premium Luster profile with Premium Semigloss, and matte cotton papers with Velvet Fine Art.
+    static func guessET8550Media(for file: String) -> String {
+        let n = file.lowercased()
+        // Hahnemühle's ET-8500/8550 profiles (HFA_EpsonET-8550_MK_..., ET85XX_HM_FA_...): its color-check
+        // charts give Velvet Fine Art for matte papers and Premium Semigloss for glossy ones.
+        if n.hasPrefix("hfa_") || n.contains("_hm_fa_") || n.contains("hahnem") {
+            if n.contains("_pk_") || n.contains("gloss") || n.contains("baryta") && !n.contains("matt")
+                || n.contains("pearl") || n.contains("satin") || n.contains("luster") || n.contains("lustre") { return "15" }
+            return "53"
+        }
+        // Washi (Awagami Kozo, Unryu) and etching papers are matte.
+        if n.contains("washi") || n.contains("kozo") || n.contains("unryu") || n.contains("etching") { return "53" }
+        if n.contains("ultra glossy") || n.contains("ultraglossy") { return "92" }
+        if n.contains("premium glossy") || n.contains("premiumglossy") { return "13" }
+        if n.contains("photo glossy") || n.contains("photo paper glossy") { return "145" }
+        if n.contains("photo quality ink jet") { return "2" }
+        if n.contains("standard") || n.contains("plain") { return "0" }
+        if n.contains("luster") || n.contains("lustre") || n.contains("semigloss") || n.contains("semi-gloss")
+            || n.contains("satin") || n.contains("pearl") || n.contains("baryta") { return "15" }
+        if n.contains("velvet") || n.contains("rag") || n.contains("cotton") || n.contains("fine art")
+            || n.contains("watercolor") { return "53" }
+        if n.contains("matte") { return "12" }
+        if n.contains("gloss") { return "13" }
+        return "15"
+    }
+
     static func guessHidden(for file: String) -> Bool {
         let n = file.lowercased()
-        return n.contains("canvas") || n.contains("washi") || n.contains("proofing") || n.contains("_standard")
+        if Printer.otherPrinterHints.contains(where: { n.contains($0) }) { return true }
+        switch Printer.current {
+        case .p900:
+            return n.contains("canvas") || n.contains("washi") || n.contains("proofing") || n.contains("_standard")
+        case .et8550:
+            return n.contains("standard") || n.contains("canvas")
+        }
     }
 
     static func build(overrides: [String: PaperOverride]) -> [PaperPreset] {
@@ -550,7 +535,7 @@ enum ProfileScanner {
         [
             URL(fileURLWithPath: "/Library/ColorSync/Profiles"),
             FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/ColorSync/Profiles"),
-            URL(fileURLWithPath: "/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2010HK2.profiles/Contents/Resources"),
+            URL(fileURLWithPath: Printer.epsonProfileFolder),
         ]
     }
 

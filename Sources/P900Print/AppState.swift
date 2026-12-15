@@ -92,7 +92,13 @@ final class AppState: ObservableObject {
     }
 
     // Layout
-    @Published var sheetID: String = "letter" { didSet { save() } }
+    @Published var sheetID: String = "letter" {
+        didSet {
+            // A size this printer doesn't have falls back to the first one.
+            if !SheetSize.all.contains(where: { $0.id == sheetID }) { sheetID = SheetSize.all[0].id }
+            save()
+        }
+    }
     @Published var orientation: PaperOrientation = .auto
     @Published var mode: LayoutMode = .fit { didSet { save() } }
     @Published var border: Double = 0 {
@@ -191,7 +197,8 @@ final class AppState: ObservableObject {
     // Job
     @Published var copies: Int = 1
     @Published var printQuality: PrintQuality = .max { didSet { UserDefaults.standard.set(printQuality.rawValue, forKey: "printQuality") } }
-    @Published var queue: String = P900.defaultQueue { didSet { save() } }
+    @Published var queue: String = Printer.defaultQueue { didSet { save() } }
+
     @Published var isBusy = false
     /// What the Print button shows: normal, while the job is being prepared and sent, or briefly after it was sent.
     enum SendState { case idle, sending, sent }
@@ -234,6 +241,7 @@ final class AppState: ObservableObject {
         if let v = d.string(forKey: "queue"), !v.isEmpty { queue = v }
         if d.object(forKey: "pdfEnabled") != nil { pdfEnabled = d.bool(forKey: "pdfEnabled") }
         if let v = d.string(forKey: "printQuality"), let q = PrintQuality(rawValue: v) { printQuality = q }
+        if !SheetSize.all.contains(where: { $0.id == sheetID }) { sheetID = SheetSize.all[0].id }
         if let data = d.data(forKey: "overrides"),
            let o = try? JSONDecoder().decode([String: PaperOverride].self, from: data) {
             overrides = o
@@ -417,7 +425,7 @@ final class AppState: ObservableObject {
         papers = PaperCatalog.build(overrides: overrides)
         let visible = papers.filter { !$0.hidden }
         if !visible.contains(where: { $0.id == paperID }) {
-            let preferred = visible.first(where: { $0.id == "cifa_p900_ragphot310_m_bk.icc" })
+            let preferred = visible.first(where: { $0.id == Printer.defaultProfile })
             paperID = (preferred ?? visible.first)?.id ?? ""
         }
     }
@@ -434,7 +442,7 @@ final class AppState: ObservableObject {
         overrides[id] = o
     }
 
-    /// Per-paper switches (front feed, overcoat, gloss smoothing, bottom edge), stored with the paper.
+    /// Per-paper switches (Extras, and the feed on the ET-8550), stored with the paper.
     func flag(_ key: KeyPath<PaperOverride, Bool?>, default d: Bool = false) -> Bool {
         overrides[paperID]?[keyPath: key] ?? d
     }
@@ -449,6 +457,30 @@ final class AppState: ObservableObject {
     var selectedPaper: PaperPreset? { papers.first(where: { $0.id == paperID }) }
     var selectedSheet: SheetSize { SheetSize.all.first(where: { $0.id == sheetID }) ?? SheetSize.all[0] }
 
+    /// Where the selected paper is loaded (ET-8550). Remembered per paper, since fine art sheets
+    /// usually go in the rear slot or feeder.
+    var feed: PaperFeed {
+        get {
+            guard !Printer.feeds.isEmpty else { return .auto }
+            return overrides[paperID]?.feed.flatMap(PaperFeed.init(rawValue:)) ?? .auto
+        }
+        set {
+            var o = overrides[paperID] ?? PaperOverride()
+            o.feed = newValue.rawValue
+            overrides[paperID] = o
+        }
+    }
+
+    var driverSettings: DriverSettings {
+        DriverSettings(quality: printQuality,
+                       highSpeed: flag(\.highSpeed, default: true),
+                       overcoat: flag(\.overcoat), glossSmooth: flag(\.glossSmooth), bottomEdge: flag(\.bottomEdge),
+                       feed: feed, thickPaper: flag(\.thickPaper))
+    }
+
+    /// Why the current sheet, feed and layout can't print together, or nil.
+    var feedProblem: String? { driverSettings.problem(sheet: selectedSheet, borderless: mode == .bleed) }
+
     // MARK: Layout
 
     var layout: LayoutResult? {
@@ -457,7 +489,8 @@ final class AppState: ObservableObject {
                                     pixels: pixelSize, dpi: sourceDPI,
                                     borderInches: border, customScale: customScale,
                                     hAlign: hAlign, vAlign: vAlign, half: halfPosition,
-                                    cropMarks: cropMarks, halfLongInches: halfSize)
+                                    cropMarks: cropMarks, halfLongInches: halfSize,
+                                    bottomMargin: driverSettings.bottomMargin)
     }
 
     /// Units for lengths shown in the controls. Everything is stored in inches.
@@ -773,10 +806,10 @@ final class AppState: ObservableObject {
         logLine("Loaded \(url.lastPathComponent): \(n) page\(n == 1 ? "" : "s").")
         if let page = doc.page(at: 1) {
             let size = PDFPages.pageSize(page)
-            let px = CGSize(width: (Double(size.width) / 72 * P900.targetPPI).rounded(),
-                            height: (Double(size.height) / 72 * P900.targetPPI).rounded())
+            let px = CGSize(width: (Double(size.width) / 72 * Printer.targetPPI).rounded(),
+                            height: (Double(size.height) / 72 * Printer.targetPPI).rounded())
             pixelSize = px
-            sourceDPI = P900.targetPPI
+            sourceDPI = Printer.targetPPI
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let img = PDFPages.renderPreview(page, maxSide: 1800)
                 DispatchQueue.main.async {
@@ -792,8 +825,8 @@ final class AppState: ObservableObject {
         pdfPage = max(1, min(n, pdfPageCount))
         guard let url = imageURL, let doc = PDFPages.open(url), let page = doc.page(at: pdfPage) else { return }
         let size = PDFPages.pageSize(page)
-        pixelSize = CGSize(width: (Double(size.width) / 72 * P900.targetPPI).rounded(),
-                           height: (Double(size.height) / 72 * P900.targetPPI).rounded())
+        pixelSize = CGSize(width: (Double(size.width) / 72 * Printer.targetPPI).rounded(),
+                           height: (Double(size.height) / 72 * Printer.targetPPI).rounded())
         let pg = pdfPage
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let img = PDFPages.renderPreview(page, maxSide: 1800)
@@ -840,7 +873,8 @@ final class AppState: ObservableObject {
          "blackPoint": blackPoint ? "1" : "0", "copies": String(copies),
          "overcoat": flag(\.overcoat) ? "1" : "0",
          "glossSmooth": flag(\.glossSmooth) ? "1" : "0", "bottomEdge": flag(\.bottomEdge) ? "1" : "0",
-         "highSpeed": flag(\.highSpeed, default: true) ? "1" : "0"]
+         "highSpeed": flag(\.highSpeed, default: true) ? "1" : "0",
+         "feed": feed.rawValue, "thickPaper": flag(\.thickPaper) ? "1" : "0"]
     }
 
     func apply(settings d: [String: String]) {
@@ -865,6 +899,8 @@ final class AppState: ObservableObject {
         if let v = d["glossSmooth"] { setFlag(\.glossSmooth, v == "1") }
         if let v = d["bottomEdge"] { setFlag(\.bottomEdge, v == "1") }
         if let v = d["highSpeed"] { setFlag(\.highSpeed, v == "1") }
+        if !Printer.feeds.isEmpty, let v = d["feed"], let f = PaperFeed(rawValue: v) { feed = f }
+        if let v = d["thickPaper"] { setFlag(\.thickPaper, v == "1") }
     }
 
     /// Loads a saved copy of a past print back in with the settings it was printed with.
@@ -912,7 +948,11 @@ final class AppState: ObservableObject {
         guard !isBusy, let url = imageURL, let paper = selectedPaper, let lay = layout else { return }
         if !dryRun {
             guard let found = Spooler.resolveQueue(queue) else {
-                logLine("No P900 print queue found. Add the printer in System Settings > Printers & Scanners using the Epson driver, then try again.")
+                logLine("No \(Printer.model) print queue found. Add the printer in System Settings > Printers & Scanners using the Epson driver, then try again.")
+                return
+            }
+            if let problem = feedProblem {
+                logLine(problem)
                 return
             }
             if found != queue {
@@ -923,10 +963,7 @@ final class AppState: ObservableObject {
         let job = PrintJob(imageURL: url, pixels: pixelSize, layout: lay, sheet: selectedSheet,
                            paper: paper, intent: intent, blackPoint: blackPoint,
                            tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,
-                           frontFeed: false, overcoat: flag(\.overcoat),
-                           glossSmooth: flag(\.glossSmooth), bottomEdge: flag(\.bottomEdge),
-                           highSpeed: flag(\.highSpeed, default: true),
-                           quality: printQuality, tone: tone)
+                           driver: driverSettings, tone: tone)
         let settingsSnapshot = currentSettings()
         let allowedUntil = allowQueueUntil
         let q = queue
@@ -1005,7 +1042,11 @@ final class AppState: ObservableObject {
         guard !pages.isEmpty else { logLine("No pages selected."); return }
         if !dryRun {
             guard let found = Spooler.resolveQueue(queue) else {
-                logLine("No P900 print queue found. Add the printer in System Settings > Printers & Scanners using the Epson driver, then try again.")
+                logLine("No \(Printer.model) print queue found. Add the printer in System Settings > Printers & Scanners using the Epson driver, then try again.")
+                return
+            }
+            if let problem = feedProblem {
+                logLine(problem)
                 return
             }
             if found != queue {
@@ -1015,14 +1056,12 @@ final class AppState: ObservableObject {
         }
         let settings = LayoutSettings(mode: mode, orientation: orientation, border: border,
                                        customScale: customScale, hAlign: hAlign, vAlign: vAlign,
-                                       half: halfPosition, cropMarks: cropMarks, halfSize: halfSize)
+                                       half: halfPosition, cropMarks: cropMarks, halfSize: halfSize,
+                                       bottomMargin: driverSettings.bottomMargin)
         let job = PDFPrintJob(url: url, pages: pages, settings: settings, sheet: selectedSheet,
                               paper: paper, intent: intent, blackPoint: blackPoint,
                               tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,
-                              frontFeed: false, overcoat: flag(\.overcoat),
-                              glossSmooth: flag(\.glossSmooth), bottomEdge: flag(\.bottomEdge),
-                              highSpeed: flag(\.highSpeed, default: true),
-                              quality: printQuality, tone: tone)
+                              driver: driverSettings, tone: tone)
         let settingsSnapshot = currentSettings()
         let previewSnapshot = preview
         let modeSnapshot = mode.rawValue
@@ -1116,7 +1155,7 @@ final class AppState: ObservableObject {
     /// Cancels every job waiting in or running through the printer's queue, and drops those jobs
     /// from the print history, since they never finished printing.
     /// Cancelling a job that is already being sent to the printer is the likeliest way to knock the
-    /// P900 offline, so that case asks for a second press first.
+    /// printer offline, so that case asks for a second press first.
     func cancelAllJobs() {
         let q = queue
         let allowedUntil = allowCancelUntil
