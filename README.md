@@ -80,7 +80,7 @@ The ET-8550 build:
 - Matte Hahnemühle papers default to Velvet Fine Art and glossy ones to Premium Semigloss, as on Hahnemühle's
   ET-8550 charts.
 
-On either printer, Edit… next to the Sheet menu hides sheet sizes you never use. Sheet names follow the in/cm
+On either printer, Sizes… under the Sheet menu hides sheet sizes you never use. Sheet names follow the in/cm
 Units switch (4 × 6 is 10 × 15 cm), and until you change the list, a Mac set to metric starts with the metric sizes
 (A4, A3, A3+, 10 × 15, 13 × 18) and new prints on A4.
 

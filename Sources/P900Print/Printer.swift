@@ -153,7 +153,7 @@ enum Printer {
             SheetSize(id: "12x18", label: "12 × 18", metricLabel: "30 × 46 cm", ppdName: nil, epijSize: nil,
                       paperW: 864, paperH: 1296, margin: 8.4, borderless: false, shownIn: .imperial),
             // The ET-8550 driver calls this size A3+.
-            SheetSize(id: "13x19", label: "A3+ (13 × 19)", metricLabel: "A3+ (33 × 48 cm)", ppdName: "EP13x19", epijSize: "10",
+            SheetSize(id: "13x19", label: "13 × 19", metricLabel: "A3+", ppdName: "EP13x19", epijSize: "10",
                       paperW: 932.6, paperH: 1369.2, margin: 8.4),
         ]
         }
