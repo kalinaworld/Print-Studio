@@ -446,19 +446,22 @@ struct ControlsPane: View {
                 }
 
                 section("Sheet") {
-                    // Buttons only while the names fit the panel; a long list or long names get a menu.
+                    // Like the Paper row: the sizes, then Edit… to choose which are listed. Buttons only while
+                    // the names fit beside Edit…; a long list or long names get a menu.
                     let names = s.visibleSheets.map(\.name)
-                    let asButtons = names.count <= 5 && names.joined().count <= 28
-                    if asButtons {
-                        Picker("", selection: $s.sheetID) {
-                            ForEach(s.visibleSheets) { sh in
-                                Text(sh.name).tag(sh.id)
+                    let asButtons = names.count <= 4 && names.joined().count <= 20
+                    HStack {
+                        if asButtons {
+                            Picker("", selection: $s.sheetID) {
+                                ForEach(s.visibleSheets) { sh in
+                                    Text(sh.name).tag(sh.id)
+                                }
                             }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                    } else {
-                        HStack {
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
+                            Spacer(minLength: 8)
+                        } else {
                             Picker("", selection: $s.sheetID) {
                                 ForEach(s.visibleSheets) { sh in
                                     Text(sh.name).tag(sh.id)
@@ -466,9 +469,9 @@ struct ControlsPane: View {
                             }
                             .pickerStyle(.menu)
                             .labelsHidden()
-                            .fixedSize()
-                            Spacer(minLength: 0)
                         }
+                        Button("Edit…") { showSheets = true }
+                            .help("Choose which sheet sizes are listed")
                     }
                     if !Printer.feeds.isEmpty {
                         Picker("Feed", selection: Binding(get: { s.feed }, set: { s.feed = $0 })) {
@@ -490,19 +493,13 @@ struct ControlsPane: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    HStack {
-                        Picker("", selection: $s.orientation) {
-                            ForEach(PaperOrientation.allCases) { o in
-                                Text(o.label).tag(o)
-                            }
+                    Picker("", selection: $s.orientation) {
+                        ForEach(PaperOrientation.allCases) { o in
+                            Text(o.label).tag(o)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
-                        Spacer(minLength: 8)
-                        Button("Sizes…") { showSheets = true }
-                            .help("Choose which sheet sizes are listed")
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
 
                 Divider().opacity(0.6)
