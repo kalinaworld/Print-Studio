@@ -110,6 +110,9 @@ enum Printer {
         mediaTypes.first(where: { $0.code == code })?.name ?? "Media \(code)"
     }
 
+    /// The driver's smallest white edge outside borderless, for notes: ", at least 3 mm".
+    static var marginNote: String { ", at least 3 mm (the printer's margin)" }
+
     /// Pixels per inch the image is resampled to before color conversion.
     static let targetPPI: Double = 360
 

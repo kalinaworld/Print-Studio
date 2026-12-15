@@ -150,9 +150,9 @@ struct LayoutResult {
 }
 
 enum LayoutEngine {
+    /// Largest white border, inches (about 5 cm), enough for a mat-style white edge.
+    static let maxBorderInches: Double = 2
     /// Gap kept between the two prints in half-sheet mode, points.
-    /// Largest white border around the photo, inches.
-    static let maxBorderInches: Double = 0.5
     static let halfGap: Double = 36            // 0.5 in
 
     /// Gap between the two prints when crop marks are on: room for both prints' marks, never under 0.5 in.
@@ -211,9 +211,15 @@ enum LayoutEngine {
         var clip: CGRect? = nil
         let b = bleed ? 0 : min(max(borderInches, 0), maxBorderInches) * 72   // white border around the photo, points
 
+        // Fit and Fill without crop marks: the border is the white edge from the paper's edge to the photo,
+        // what you see on the finished print. It can't be narrower than the driver's margin.
+        // With crop marks it is the white around the photo up to the cut, inside the marks.
+        let fromEdge = !marks && (mode == .fit || mode == .fill)
+        let photoInset = fromEdge ? max(sheet.margin, b) : sheet.margin + markInset + b
+
         switch mode {
         case .fit:
-            let avail = printable(sheet.margin + markInset + b)
+            let avail = printable(photoInset)
             var w = Double(avail.width)
             var h = w / aspect
             if h > Double(avail.height) {
@@ -225,7 +231,7 @@ enum LayoutEngine {
         case .fill:
             // Like full bleed, but the photo covers the area inside the margins and border instead of the
             // whole sheet. The alignment picks which part is kept: Left keeps the left edge, and so on.
-            let window = printable(sheet.margin + markInset + b)
+            let window = printable(photoInset)
             var w = Double(window.width)
             var h = w / aspect
             if h < Double(window.height) {
@@ -300,7 +306,10 @@ enum LayoutEngine {
 
         return LayoutResult(canvasW: canvasW, canvasH: canvasH, pageW: pageW, pageH: pageH,
                             landscape: landscape, bleed: bleed, margin: sheet.margin,
-                            rect: rect, trim: (clip ?? rect).insetBy(dx: CGFloat(-b), dy: CGFloat(-b)),
+                            rect: rect,
+                            // The cut: around the white border with crop marks; the photo itself when the border
+                            // runs to the paper's edge.
+                            trim: fromEdge ? (clip ?? rect) : (clip ?? rect).insetBy(dx: CGFloat(-b), dy: CGFloat(-b)),
                             otherCell: other, cropMarks: marks, markScale: sheet.markScale,
                             halfMaxLong: halfMaxLong, clip: clip)
     }

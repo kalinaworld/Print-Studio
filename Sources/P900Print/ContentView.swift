@@ -598,6 +598,12 @@ struct ControlsPane: View {
                     }
                     Toggle("Crop marks", isOn: $s.cropMarks)
                         .disabled(s.mode == .bleed)
+                    if !s.cropMarks && (s.mode == .fit || s.mode == .fill) && s.border > 0 {
+                        Text("Border is the white edge from the paper's edge to the photo\(Printer.marginNote).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if s.cropMarks && s.mode != .bleed {
                         Text(s.border > 0 ? "Marks sit at the outer edge of the border, so you trim there."
                                           : "Add a border above and the marks will sit at its outer edge.")
