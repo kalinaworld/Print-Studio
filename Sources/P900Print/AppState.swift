@@ -172,6 +172,29 @@ final class AppState: ObservableObject {
     @Published var blackAndWhite = false { didSet { save(); scheduleGamutRefresh() } }
     @Published var bwToning: BlackAndWhite.Toning = .neutral { didSet { save() } }
     @Published var bwTone: BlackAndWhite.BWTone = .darker { didSet { save() } }
+    /// True when Black & White was turned on because the photo is black and white, not by hand.
+    /// Then the next color photo goes back to Color; a choice made by hand is left alone.
+    @Published var bwAuto = false { didSet { save() } }
+
+    /// Color / Black & White chosen by hand.
+    func chooseBlackAndWhite(_ on: Bool) {
+        bwAuto = false
+        blackAndWhite = on
+    }
+
+    /// After a photo loads: black and white photos switch to Black & White, and a color photo
+    /// switches back only if the switch was automatic.
+    func followPhoto(monochrome: Bool) {
+        if monochrome && !blackAndWhite {
+            blackAndWhite = true
+            bwAuto = true
+            logLine("This photo is black and white, so it prints with Epson's \(Printer.blackAndWhiteName) mode. Switch back under Color.")
+        } else if !monochrome && bwAuto && blackAndWhite {
+            blackAndWhite = false
+            bwAuto = false
+            logLine("Color photo: back to Color.")
+        }
+    }
 
     // Gamut check
     /// Paints the colors the paper cannot print on the page preview.
@@ -280,6 +303,7 @@ final class AppState: ObservableObject {
         if d.object(forKey: "blackAndWhite") != nil { blackAndWhite = d.bool(forKey: "blackAndWhite") }
         if let v = d.string(forKey: "bwToning"), let x = BlackAndWhite.Toning(rawValue: v) { bwToning = x }
         if let v = d.string(forKey: "bwTone"), let x = BlackAndWhite.BWTone(rawValue: v) { bwTone = x }
+        bwAuto = d.bool(forKey: "bwAuto")
         if d.object(forKey: "tagV2") != nil { tagWithPaperProfile = d.bool(forKey: "tagV2") }
         if let v = d.string(forKey: "queue"), !v.isEmpty { queue = v }
         // A queue without Epson's driver (the AirPrint queue macOS adds by default) can't print here:
@@ -320,6 +344,7 @@ final class AppState: ObservableObject {
         d.set(blackAndWhite, forKey: "blackAndWhite")
         d.set(bwToning.rawValue, forKey: "bwToning")
         d.set(bwTone.rawValue, forKey: "bwTone")
+        d.set(bwAuto, forKey: "bwAuto")
         d.set(queue, forKey: "queue")
         d.set(hAlign.rawValue, forKey: "hAlign")
         d.set(vAlign.rawValue, forKey: "vAlign")
@@ -692,6 +717,7 @@ final class AppState: ObservableObject {
                 kCGImageSourceShouldCacheImmediately as String: true,
             ]
             let thumb = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
+            let monochrome = thumb.map(MonoCheck.isMonochrome) ?? false
 
             DispatchQueue.main.async {
                 guard let self = self, self.loadSeq[sid] == seq else { return }
@@ -721,6 +747,8 @@ final class AppState: ObservableObject {
                     if let p = settings { self.apply(settings: p) }
                     if let img = image { self.preview = img }
                     self.logLine(msg)
+                    // A reprint brings back the mode it was printed with; a new photo picks it from its content.
+                    if settings == nil { self.followPhoto(monochrome: monochrome) }
                 } else if let i = self.sessions.firstIndex(where: { $0.id == sid }) {
                     // You switched tabs while this was opening: fill in the tab it was meant for.
                     var x = self.sessions[i]

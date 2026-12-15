@@ -253,12 +253,17 @@ struct ControlsPane: View {
 
     private var colorSection: some View {
         section("Color") {
-            Picker("Color mode", selection: $s.blackAndWhite) {
+            Picker("Color mode", selection: Binding(get: { s.blackAndWhite }, set: { s.chooseBlackAndWhite($0) })) {
                 Text("Color").tag(false)
                 Text("Black & White").tag(true)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            if s.bwAuto && s.blackAndWhite {
+                Text("Chosen because this photo is black and white.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if s.blackAndWhite {
                 blackAndWhiteControls
             } else {
