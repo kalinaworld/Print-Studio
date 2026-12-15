@@ -36,6 +36,8 @@ struct P900PrintApp: App {
                                                               set: { state.showDateTaken = $0 }))
                 Toggle("Warn When Printer Paper Setting Differs", isOn: Binding(get: { state.checkPaperSize },
                                                                          set: { state.checkPaperSize = $0 }))
+                Toggle("Warn About Low Resolution or Heavy Crops", isOn: Binding(get: { state.checkPrintSize },
+                                                                          set: { state.checkPrintSize = $0 }))
             }
             CommandGroup(replacing: .printItem) {
                 Button("Print") { state.startPrint(dryRun: false) }

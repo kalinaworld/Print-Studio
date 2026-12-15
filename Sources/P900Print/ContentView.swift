@@ -52,6 +52,9 @@ struct ContentView: View {
             if s.printWarningIsPaper {
                 Button("Print, don't warn about paper again") { s.printAndStopPaperCheck() }
             }
+            if s.printWarningIsSize {
+                Button("Print, don't warn about size again") { s.printAndStopSizeCheck() }
+            }
             Button("Cancel", role: .cancel) { s.printWarning = nil }
         } message: {
             Text(s.printWarning ?? "")
@@ -78,6 +81,7 @@ struct ContentView: View {
                     Divider()
                     Toggle("Show Date Photo Taken", isOn: $s.showDateTaken)
                     Toggle("Warn When Printer Paper Setting Differs", isOn: $s.checkPaperSize)
+                    Toggle("Warn About Low Resolution or Heavy Crops", isOn: $s.checkPrintSize)
                     Button(s.tab == .log ? "Hide Log" : "Show Log") { s.toggleLog() }
                         .keyboardShortcut("l", modifiers: .command)
                 } label: {
@@ -208,7 +212,13 @@ struct PreviewPane: View {
             Text(s.summary)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                .padding(.bottom, (s.gamutLegend == nil && s.proofLegend == nil) ? 10 : 0)
+                .padding(.bottom, (s.sizeNote == nil && s.gamutLegend == nil && s.proofLegend == nil) ? 10 : 0)
+            if let note = s.sizeNote {
+                Text(note)
+                    .font(.callout)
+                    .foregroundStyle(Color.orange)
+                    .padding(.bottom, (s.gamutLegend == nil && s.proofLegend == nil) ? 10 : 0)
+            }
             if let proofLegend = s.proofLegend {
                 Text(proofLegend)
                     .font(.caption)

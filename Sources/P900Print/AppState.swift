@@ -143,6 +143,8 @@ final class AppState: ObservableObject {
     /// Compares the paper set on the printer with the selected sheet before printing. Many people
     /// never set it on the printer, so it can be turned off.
     @Published var checkPaperSize: Bool = true { didSet { save() } }
+    /// Ask before printing a photo at low resolution or one Fill would crop heavily (View menu).
+    @Published var checkPrintSize: Bool = true { didSet { save() } }
 
     // Color
     @Published var intent: Intent = .relative { didSet { save(); scheduleGamutRefresh() } }
@@ -226,6 +228,8 @@ final class AppState: ObservableObject {
     @Published var printWarning: String?
     /// True when one of the problems in printWarning is the paper size check, so it can be turned off there.
     @Published var printWarningIsPaper = false
+    /// True when printWarning is the resolution or crop check, so it can be turned off there.
+    @Published var printWarningIsSize = false
     private var allowCancelUntil = Date.distantPast
 
     private let inbox = InboxWatcher()
@@ -246,6 +250,7 @@ final class AppState: ObservableObject {
         SheetSize.metric = useCM
         if d.object(forKey: "showDateTaken") != nil { showDateTaken = d.bool(forKey: "showDateTaken") }
         if d.object(forKey: "checkPaperSize") != nil { checkPaperSize = d.bool(forKey: "checkPaperSize") }
+        if d.object(forKey: "checkPrintSize") != nil { checkPrintSize = d.bool(forKey: "checkPrintSize") }
         if let v = d.string(forKey: "theme"), let t = ThemeChoice(rawValue: v) { themeChoice = t }
         if d.object(forKey: "blackPoint") != nil { blackPoint = d.bool(forKey: "blackPoint") }
         if d.object(forKey: "tagV2") != nil { tagWithPaperProfile = d.bool(forKey: "tagV2") }
@@ -425,6 +430,7 @@ final class AppState: ObservableObject {
         d.set(useCM, forKey: "useCM")
         d.set(showDateTaken, forKey: "showDateTaken")
         d.set(checkPaperSize, forKey: "checkPaperSize")
+        d.set(checkPrintSize, forKey: "checkPrintSize")
     }
 
     private func saveOverrides() {
@@ -546,10 +552,8 @@ final class AppState: ObservableObject {
                         Double(l.trim.width) / 72 * unitFactor, Double(l.trim.height) / 72 * unitFactor, unitName)
         }
         s += String(format: ", %.0f ppi", ppi)
-        if ppi < 180 { s += ", low resolution" }
-        if l.bleed { s += ", edges trimmed to fill the sheet" }
-        if let c = l.clip, l.rect.width > c.width + 0.5 || l.rect.height > c.height + 0.5 {
-            s += l.rect.width > c.width + 0.5 ? ", sides cropped to fill" : ", top and bottom cropped to fill"
+        if let c = fillCrop, c.share > 0.005 {
+            s += String(format: ", Fill crops %.0f%% of the %@", c.share * 100, c.wide ? "width" : "height")
         }
         if mode == .half {
             s += ", other half left free"
@@ -565,6 +569,46 @@ final class AppState: ObservableObject {
             }
         }
         return s
+    }
+
+    /// Resolution the photo prints at, pixels per inch of its drawn size (Fill's cropped part included).
+    var printPPI: Double? {
+        guard !isPDF, let l = layout, pixelSize.width > 0 else { return nil }
+        return Double(pixelSize.width) / max(Double(l.rect.width / 72), 0.01)
+    }
+
+    /// Fill, bordered or borderless: how much of the photo's width or height falls outside its window.
+    var fillCrop: (share: Double, wide: Bool)? {
+        guard !isPDF, let l = layout, mode.choice == .fill else { return nil }
+        let window = l.clip ?? CGRect(x: 0, y: 0, width: l.pageW, height: l.pageH)
+        let cutW = max(1 - Double(window.width / max(l.rect.width, 1)), 0)
+        let cutH = max(1 - Double(window.height / max(l.rect.height, 1)), 0)
+        return cutW >= cutH ? (cutW, true) : (cutH, false)
+    }
+
+    /// Size problems shown in orange under the preview: low resolution, a heavy Fill crop.
+    var sizeNote: String? {
+        var notes: [String] = []
+        if let ppi = printPPI, ppi < 180 {
+            notes.append(ppi < 150 ? "Low resolution: may look soft or show pixels" : "A bit low on resolution for close viewing")
+        }
+        if let c = fillCrop, c.share > 0.25 {
+            notes.append(String(format: "Fill cuts off %.0f%% of the photo's %@", c.share * 100, c.wide ? "width" : "height"))
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: " · ")
+    }
+
+    /// What to ask about before printing, or nil: under 150 ppi, or Fill cutting more than a quarter.
+    var sizeWarning: String? {
+        var lines: [String] = []
+        if let ppi = printPPI, ppi < 150 {
+            lines.append(String(format: "This photo prints at %.0f ppi at this size, so it may look soft or show pixels. A smaller size or a larger file would look sharper.", ppi))
+        }
+        if let c = fillCrop, c.share > 0.25 {
+            lines.append(String(format: "Fill cuts off %.0f%% of the photo's %@ to cover the %@. Fit keeps the whole photo.",
+                                c.share * 100, c.wide ? "width" : "height", mode == .bleed ? "sheet" : "space inside the border"))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n\n")
     }
 
     // MARK: Loading images
@@ -968,6 +1012,13 @@ final class AppState: ObservableObject {
         startPrint(dryRun: false, skipChecks: true)
     }
 
+    /// Prints, and stops the resolution and crop check from now on (View menu turns it back on).
+    func printAndStopSizeCheck() {
+        checkPrintSize = false
+        logLine("Resolution and crop warning turned off. Turn it back on in the View menu (Warn About Low Resolution or Heavy Crops).")
+        printAnyway()
+    }
+
     /// Prints, and stops comparing the printer's paper setting from now on (View menu turns it back on).
     func printAndStopPaperCheck() {
         checkPaperSize = false
@@ -978,6 +1029,13 @@ final class AppState: ObservableObject {
     func startPrint(dryRun: Bool, skipChecks: Bool = false) {
         if isPDF { startPDFPrint(dryRun: dryRun, skipChecks: skipChecks); return }
         guard !isBusy, let url = imageURL, let paper = selectedPaper, let lay = layout else { return }
+        if !dryRun && !skipChecks && checkPrintSize, let warning = sizeWarning {
+            logLine("Not sent yet. " + warning)
+            printWarningIsPaper = false
+            printWarningIsSize = true
+            printWarning = warning
+            return
+        }
         if !dryRun {
             guard let found = Spooler.resolveQueue(queue) else {
                 logLine("No \(Printer.model) print queue found. Add the printer in System Settings > Printers & Scanners using the Epson driver, then try again.")
@@ -1036,6 +1094,7 @@ final class AppState: ObservableObject {
                         self?.sendState = .idle
                         self?.logLine("Not sent yet. " + found.all.joined(separator: " "))
                         self?.printWarningIsPaper = found.paper != nil
+                        self?.printWarningIsSize = false
                         self?.printWarning = found.all.joined(separator: "\n\n")
                     }
                     return

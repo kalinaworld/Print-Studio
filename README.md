@@ -99,6 +99,8 @@ is printed.
 - In Half sheet, the photo fills the half by default. Type W or H, or drag a corner, for an exact size; Fill half resets it
 - Position buttons for Fit, Fill and Custom
 - Crop marks (not available borderless)
+- Under the preview, orange notes flag low resolution (under 180 ppi) and a Fill that cuts off more than a quarter of
+  the photo. Below 150 ppi, or past a quarter cut off, Print asks first (View > Warn About Low Resolution or Heavy Crops)
 
 ## Gamut warning and intent suggestion
 
