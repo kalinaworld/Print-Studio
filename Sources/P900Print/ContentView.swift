@@ -450,7 +450,7 @@ struct ControlsPane: View {
                         if s.visibleSheets.count <= 5 {
                             Picker("", selection: $s.sheetID) {
                                 ForEach(s.visibleSheets) { sh in
-                                    Text(sh.label).tag(sh.id)
+                                    Text(sh.name).tag(sh.id)
                                 }
                             }
                             .pickerStyle(.segmented)
@@ -458,7 +458,7 @@ struct ControlsPane: View {
                         } else {
                             Picker("", selection: $s.sheetID) {
                                 ForEach(s.visibleSheets) { sh in
-                                    Text(sh.label).tag(sh.id)
+                                    Text(sh.name).tag(sh.id)
                                 }
                             }
                             .pickerStyle(.menu)
@@ -1019,7 +1019,7 @@ struct SheetsSheet: View {
                         .labelsHidden()
                         // The last size shown can't be hidden.
                         .disabled(!s.hiddenSheets.contains(sh.id) && s.visibleSheets.count == 1)
-                    Text(sh.label)
+                    Text(sh.name)
                     Text(sh.dimensions)
                         .font(.caption)
                         .foregroundStyle(.secondary)

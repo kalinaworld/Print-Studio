@@ -183,7 +183,7 @@ struct StatsView: View {
     }
 
     private func sheetLabel(_ id: String) -> String {
-        SheetSize.all.first(where: { $0.id == id })?.label ?? id
+        SheetSize.all.first(where: { $0.id == id })?.name ?? id
     }
 
     private func breakdown(_ title: String, _ rows: [(String, Int)]) -> some View {
@@ -305,7 +305,7 @@ struct HistoryRow: View {
     @ViewState private var confirmRemove = false
 
     private var sheetLabel: String {
-        SheetSize.all.first(where: { $0.id == record.sheetID })?.label ?? record.sheetID
+        SheetSize.all.first(where: { $0.id == record.sheetID })?.name ?? record.sheetID
     }
 
     private var sourceURL: URL? {
@@ -366,7 +366,7 @@ struct AllPrintsView: View {
     @ViewState private var query = ""
 
     private func sheetLabel(_ id: String) -> String {
-        SheetSize.all.first(where: { $0.id == id })?.label ?? id
+        SheetSize.all.first(where: { $0.id == id })?.name ?? id
     }
 
     private var filtered: [PrintRecord] {

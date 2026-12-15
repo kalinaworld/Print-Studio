@@ -21,7 +21,7 @@ struct PrintSession: Identifiable {
     var halfSize: Double = 0
     var copies = 1
     var paperID = ""
-    var sheetID = "letter"
+    var sheetID = SheetSize.startID
     var hAlign: HAlign = .center
     var vAlign: VAlign = .middle
     var halfPosition: HalfPosition = .top
@@ -92,7 +92,7 @@ final class AppState: ObservableObject {
     }
 
     // Layout
-    @Published var sheetID: String = "letter" {
+    @Published var sheetID: String = SheetSize.startID {
         didSet {
             // A size hidden in Sheet > Edit (or one this printer doesn't have) falls back to the first shown.
             if !visibleSheets.contains(where: { $0.id == sheetID }) { sheetID = visibleSheets[0].id }
@@ -133,7 +133,7 @@ final class AppState: ObservableObject {
     @Published var vAlign: VAlign = .middle { didSet { save() } }
     @Published var halfPosition: HalfPosition = .top { didSet { save() } }
     @Published var cropMarks: Bool = false { didSet { save() } }
-    @Published var useCM: Bool = false { didSet { save() } }
+    @Published var useCM: Bool = SheetSize.regionIsMetric { didSet { SheetSize.metric = useCM; save() } }
     /// Shows the capture date under the file details. Some cameras don't set it, so it can be turned off.
     @Published var showDateTaken: Bool = true { didSet { save() } }
     /// Compares the paper set on the printer with the selected sheet before printing. Many people
@@ -239,6 +239,7 @@ final class AppState: ObservableObject {
         if d.object(forKey: "cropMarks") != nil { cropMarks = d.bool(forKey: "cropMarks") }
         if d.object(forKey: "border") != nil { border = d.double(forKey: "border") }
         if d.object(forKey: "useCM") != nil { useCM = d.bool(forKey: "useCM") }
+        SheetSize.metric = useCM
         if d.object(forKey: "showDateTaken") != nil { showDateTaken = d.bool(forKey: "showDateTaken") }
         if d.object(forKey: "checkPaperSize") != nil { checkPaperSize = d.bool(forKey: "checkPaperSize") }
         if let v = d.string(forKey: "theme"), let t = ThemeChoice(rawValue: v) { themeChoice = t }
