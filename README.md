@@ -65,7 +65,8 @@ The same code also builds for the Epson ET-8550. Pick the printer, and optionall
 
 Each name is its own app, with its own settings, papers, print history and Photoshop inbox, so a P900 build and an
 ET-8550 build can sit side by side. A plain `./build.sh` builds Kalina Print Studio for the SC-P900, as always.
-The build prints the path of a Photoshop script made for that app (File > Scripts > Browse… in Photoshop).
+Each build comes with a Photoshop script made for that app: File > Install Photoshop Script… in the app copies it
+into Photoshop, where it shows under File > Scripts after a restart.
 
 The ET-8550 build:
 

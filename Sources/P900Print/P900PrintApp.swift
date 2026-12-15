@@ -30,6 +30,8 @@ struct P900PrintApp: App {
                     .keyboardShortcut("n", modifiers: .command)
                 Button("Open Image…") { state.openPanel() }
                     .keyboardShortcut("o", modifiers: .command)
+                Divider()
+                Button("Install Photoshop Script…") { PhotoshopScript.install() }
             }
             CommandGroup(after: .toolbar) {
                 Toggle("Show Date Photo Taken", isOn: Binding(get: { state.showDateTaken },
