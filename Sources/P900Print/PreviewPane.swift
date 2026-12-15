@@ -345,7 +345,7 @@ struct GamutOverlay: View {
     }
 }
 
-/// What the preview shows before a photo is loaded: a drop target with the two ways in.
+/// What the preview shows before a photo is loaded: a drop target and an Open button.
 struct EmptyDropZone: View {
     @EnvironmentObject var s: AppState
 
@@ -356,11 +356,8 @@ struct EmptyDropZone: View {
                 .foregroundStyle(.secondary)
             Text("Drop a photo or PDF here")
                 .font(.title3)
-            HStack(spacing: 10) {
-                Button("Open…") { s.openPanel() }
-                    .help("Open an image or PDF (Cmd-O)")
-                Button("Load Test Chart") { s.loadTestChart() }
-            }
+            Button("Open…") { s.openPanel() }
+                .help("Open an image or PDF (Cmd-O)")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 12)
