@@ -267,6 +267,12 @@ final class AppState: ObservableObject {
         if d.object(forKey: "blackPoint") != nil { blackPoint = d.bool(forKey: "blackPoint") }
         if d.object(forKey: "tagV2") != nil { tagWithPaperProfile = d.bool(forKey: "tagV2") }
         if let v = d.string(forKey: "queue"), !v.isEmpty { queue = v }
+        // A queue without Epson's driver (the AirPrint queue macOS adds by default) can't print here:
+        // start on this printer's queue that has the driver, when there is one.
+        if Printer.requiresEpsonDriver && !Printer.queueUsesEpsonDriver(queue),
+           let q = Spooler.resolveQueue(queue), Printer.queueUsesEpsonDriver(q) {
+            queue = q
+        }
         if d.object(forKey: "pdfEnabled") != nil { pdfEnabled = d.bool(forKey: "pdfEnabled") }
         if let v = d.string(forKey: "printQuality"), let q = PrintQuality(rawValue: v) { printQuality = q }
         // Until the list is changed in Sheet > Edit, sizes marked shownByDefault are the ones shown.
