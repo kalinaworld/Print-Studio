@@ -93,7 +93,7 @@ is printed.
 
 - Fit / Fill / Custom / Half sheet (top, bottom, left or right, leaves the other half free, 0.5 in gap)
 - Fill covers the area inside the border and crops the rest. Turn on Borderless for full bleed, to the paper's edge.
-  The alignment buttons choose which part of the photo is kept.
+  Drag the photo in the preview, or use the alignment buttons, to choose which part is kept.
 - Border: in Fit and Fill, the white edge from the paper's edge to the photo (at least the printer's 3 mm margin,
   up to 5 cm). With crop marks, the white around the photo up to the marks.
 - In Half sheet, the photo fills the half by default. Type W or H, or drag a corner, for an exact size; Fill half resets it

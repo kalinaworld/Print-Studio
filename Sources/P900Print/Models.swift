@@ -176,7 +176,12 @@ enum LayoutEngine {
                         half: HalfPosition,
                         cropMarks: Bool,
                         halfLongInches: Double = 0,
-                        bottomMargin: Double = 0) -> LayoutResult {
+                        bottomMargin: Double = 0,
+                        crop: CGPoint? = nil) -> LayoutResult {
+        // Fill: where the photo sits in its window, 0...1 across and up (0.5 = centered, x 0 keeps the
+        // left edge, y 1 keeps the top). Set by dragging the photo; nil follows the alignment buttons.
+        let cropX = crop.map { min(max(Double($0.x), 0), 1) } ?? hAlign.factor
+        let cropY = crop.map { min(max(Double($0.y), 0), 1) } ?? vAlign.factor
         let pw = max(Double(pixels.width), 1)
         let ph = max(Double(pixels.height), 1)
         let aspect = pw / ph
@@ -242,8 +247,8 @@ enum LayoutEngine {
                 h = Double(window.height)
                 w = h * aspect
             }
-            let x = Double(window.minX) + (Double(window.width) - w) * hAlign.factor
-            let y = Double(window.minY) + (Double(window.height) - h) * vAlign.factor
+            let x = Double(window.minX) + (Double(window.width) - w) * cropX
+            let y = Double(window.minY) + (Double(window.height) - h) * cropY
             rect = CGRect(x: x, y: y, width: w, height: h)
             clip = window
 
@@ -255,7 +260,7 @@ enum LayoutEngine {
                 h = pageH
                 w = h * aspect
             }
-            rect = CGRect(x: (pageW - w) * hAlign.factor, y: (pageH - h) * vAlign.factor, width: w, height: h)
+            rect = CGRect(x: (pageW - w) * cropX, y: (pageH - h) * cropY, width: w, height: h)
 
         case .custom:
             let w = pw / useDPI * 72 * max(customScale, 0.01)

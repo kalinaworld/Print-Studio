@@ -169,7 +169,11 @@ struct PreviewPane: View {
                                                      hCenter: s.hAlign == .center,
                                                      vCenter: s.vAlign == .middle,
                                                      onScale: { s.customScale = $0 })
-                                        : halfResize(l))
+                                        : halfResize(l),
+                                    pan: s.mode.choice == .fill
+                                        ? PanInfo(crop: s.crop ?? CGPoint(x: s.hAlign.factor, y: s.vAlign.factor),
+                                                  onCrop: { s.crop = $0 })
+                                        : nil)
                     } else if let blocked = s.pdfBlockedURL {
                         VStack(spacing: 12) {
                             Image(systemName: "doc.fill")
@@ -241,6 +245,9 @@ struct PagePreview: View {
     var mask: NSImage? = nil
     let size: CGSize
     var resize: ResizeInfo? = nil
+    var pan: PanInfo? = nil
+
+    @ViewState private var panStart: CGPoint?
 
     var body: some View {
         let pad: CGFloat = 28
@@ -318,12 +325,45 @@ struct PagePreview: View {
         }
         .coordinateSpace(name: "page")
         .frame(width: pw, height: ph, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .gesture(panGesture(scale: scale), including: pan == nil ? .subviews : .all)
+        .onHover { inside in
+            guard pan != nil else { return }
+            if inside { NSCursor.openHand.push() } else { NSCursor.pop() }
+        }
         .clipped()
         .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
         .overlay(alignment: layout.landscape ? .trailing : .top) {
             FeedArrow(landscape: layout.landscape)
         }
     }
+}
+
+extension PagePreview {
+    /// Fill: dragging moves the photo inside its window. The crop factor changes by the drag over the
+    /// part of the photo that is cut off (negative slack), so the photo follows the pointer.
+    fileprivate func panGesture(scale: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 2)
+            .onChanged { v in
+                guard let pan = pan else { return }
+                let start = panStart ?? pan.crop
+                if panStart == nil { panStart = start }
+                let window = layout.clip ?? CGRect(x: 0, y: 0, width: layout.pageW, height: layout.pageH)
+                let slackX = Double(window.width - layout.rect.width)
+                let slackY = Double(window.height - layout.rect.height)
+                var x = Double(start.x), y = Double(start.y)
+                if slackX < -0.5 { x += Double(v.translation.width / scale) / slackX }
+                if slackY < -0.5 { y -= Double(v.translation.height / scale) / slackY }   // screen y runs down
+                pan.onCrop(CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1)))
+            }
+            .onEnded { _ in panStart = nil }
+    }
+}
+
+/// Fill: the photo's position in its window and what to call when it is dragged.
+struct PanInfo {
+    var crop: CGPoint
+    var onCrop: (CGPoint) -> Void
 }
 
 /// Marks the edge of the sheet that goes into the top feeder first. The sheet is always fed portrait,
@@ -580,23 +620,27 @@ struct ControlsPane: View {
                             .foregroundStyle(.secondary)
                     }
                     if s.mode.choice == .fill {
-                        Text(s.mode == .bleed ? "Covers the whole sheet and crops the rest. The buttons below pick which part is kept."
-                                              : "Covers the space inside the border and crops the rest. The buttons below pick which part is kept.")
+                        Text(s.mode == .bleed ? "Covers the whole sheet and crops the rest. Drag the photo, or use the buttons below, to pick which part is kept."
+                                              : "Covers the space inside the border and crops the rest. Drag the photo, or use the buttons below, to pick which part is kept.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if s.mode == .fit || s.mode.choice == .fill || s.mode == .custom {
-                        Picker("", selection: $s.vAlign) {
+                        // After the photo was dragged (Fill), no button shows as chosen; pressing one snaps to it.
+                        let dragged = s.crop != nil && s.mode.choice == .fill
+                        Picker("", selection: Binding<VAlign?>(get: { dragged ? nil : s.vAlign },
+                                                               set: { if let v = $0 { s.vAlign = v; s.crop = nil } })) {
                             ForEach(VAlign.allCases) { v in
-                                Text(v.label).tag(v)
+                                Text(v.label).tag(Optional(v))
                             }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        Picker("", selection: $s.hAlign) {
+                        Picker("", selection: Binding<HAlign?>(get: { dragged ? nil : s.hAlign },
+                                                               set: { if let h = $0 { s.hAlign = h; s.crop = nil } })) {
                             ForEach(HAlign.allCases) { h in
-                                Text(h.label).tag(h)
+                                Text(h.label).tag(Optional(h))
                             }
                         }
                         .pickerStyle(.segmented)

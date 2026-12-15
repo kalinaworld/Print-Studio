@@ -141,6 +141,7 @@ struct LayoutSettings {
     var cropMarks: Bool
     var halfSize: Double
     var bottomMargin: Double = 0   // extra room the paper feed needs at the sheet bottom (ET-8550 rear slot)
+    var crop: CGPoint? = nil       // Fill: where the photo was dragged to in its window
 
     func layout(sheet: SheetSize, pixels: CGSize, dpi: Double) -> LayoutResult {
         LayoutEngine.compute(sheet: sheet, mode: mode, orientation: orientation,
@@ -148,7 +149,7 @@ struct LayoutSettings {
                              borderInches: border, customScale: customScale,
                              hAlign: hAlign, vAlign: vAlign, half: half,
                              cropMarks: cropMarks, halfLongInches: halfSize,
-                             bottomMargin: bottomMargin)
+                             bottomMargin: bottomMargin, crop: crop)
     }
 }
 

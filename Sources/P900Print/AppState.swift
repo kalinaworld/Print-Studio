@@ -24,6 +24,7 @@ struct PrintSession: Identifiable {
     var sheetID = SheetSize.startID
     var hAlign: HAlign = .center
     var vAlign: VAlign = .middle
+    var crop: CGPoint? = nil
     var halfPosition: HalfPosition = .top
     var cropMarks = false
     var brightness: Double = 0
@@ -130,6 +131,9 @@ final class AppState: ObservableObject {
         return out
     }
     @Published var hAlign: HAlign = .center { didSet { save() } }
+    /// Fill: where the photo was dragged to inside its window (see LayoutEngine). nil follows the
+    /// alignment buttons; pressing one of them clears it. Kept per print, not as a default.
+    @Published var crop: CGPoint? = nil
     @Published var vAlign: VAlign = .middle { didSet { save() } }
     @Published var halfPosition: HalfPosition = .top { didSet { save() } }
     @Published var cropMarks: Bool = false { didSet { save() } }
@@ -505,7 +509,7 @@ final class AppState: ObservableObject {
                                     borderInches: border, customScale: customScale,
                                     hAlign: hAlign, vAlign: vAlign, half: halfPosition,
                                     cropMarks: cropMarks, halfLongInches: halfSize,
-                                    bottomMargin: driverSettings.bottomMargin)
+                                    bottomMargin: driverSettings.bottomMargin, crop: crop)
     }
 
     /// Units for lengths shown in the controls. Everything is stored in inches.
@@ -622,7 +626,7 @@ final class AppState: ObservableObject {
         x.mode = mode; x.orientation = orientation; x.border = border
         x.customScale = customScale; x.halfSize = halfSize; x.copies = copies
         x.paperID = paperID; x.sheetID = sheetID
-        x.hAlign = hAlign; x.vAlign = vAlign; x.halfPosition = halfPosition
+        x.hAlign = hAlign; x.vAlign = vAlign; x.halfPosition = halfPosition; x.crop = crop
         x.cropMarks = cropMarks; x.brightness = brightness; x.contrast = contrast; x.saturation = saturation; x.logText = logText
         x.pdfPageCount = pdfPageCount; x.pdfPage = pdfPage; x.pdfRange = pdfRange
         x.pdfFilter = pdfFilter; x.pdfReverse = pdfReverse
@@ -636,7 +640,7 @@ final class AppState: ObservableObject {
         customScale = x.customScale; halfSize = x.halfSize; copies = x.copies
         if !x.paperID.isEmpty { paperID = x.paperID }
         sheetID = x.sheetID
-        hAlign = x.hAlign; vAlign = x.vAlign; halfPosition = x.halfPosition
+        hAlign = x.hAlign; vAlign = x.vAlign; halfPosition = x.halfPosition; crop = x.crop
         cropMarks = x.cropMarks; brightness = x.brightness; contrast = x.contrast; saturation = x.saturation; logText = x.logText
         pdfPageCount = x.pdfPageCount; pdfPage = x.pdfPage; pdfRange = x.pdfRange
         pdfFilter = x.pdfFilter; pdfReverse = x.pdfReverse
@@ -662,6 +666,7 @@ final class AppState: ObservableObject {
         orientation = .auto
         customScale = 1
         halfSize = 0
+        crop = nil
         brightness = 0
         contrast = 0
         saturation = 0
@@ -780,6 +785,7 @@ final class AppState: ObservableObject {
                     self.dateTaken = taken
                     self.customScale = 1
                     self.halfSize = 0
+                    self.crop = nil
                     self.brightness = 0
                     self.contrast = 0
                     self.saturation = 0
@@ -796,6 +802,7 @@ final class AppState: ObservableObject {
                     x.dateTaken = taken
                     x.customScale = 1
                     x.halfSize = 0
+                    x.crop = nil
                     x.brightness = 0
                     x.contrast = 0
                     x.saturation = 0
@@ -888,6 +895,7 @@ final class AppState: ObservableObject {
          "halfSize": String(halfSize),
          "brightness": String(brightness), "contrast": String(contrast), "saturation": String(saturation),
          "hAlign": hAlign.rawValue, "vAlign": vAlign.rawValue, "half": halfPosition.rawValue,
+         "cropX": crop.map { String(Double($0.x)) } ?? "", "cropY": crop.map { String(Double($0.y)) } ?? "",
          "cropMarks": cropMarks ? "1" : "0", "intent": intent.rawValue,
          "blackPoint": blackPoint ? "1" : "0", "copies": String(copies),
          "overcoat": flag(\.overcoat) ? "1" : "0",
@@ -908,6 +916,11 @@ final class AppState: ObservableObject {
         if let v = d["contrast"], let x = Double(v) { contrast = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
         if let v = d["saturation"], let x = Double(v) { saturation = min(max(x, Tone.range.lowerBound), Tone.range.upperBound) }
         if let v = d["hAlign"], let a = HAlign(rawValue: v) { hAlign = a }
+        if let x = d["cropX"].flatMap(Double.init), let y = d["cropY"].flatMap(Double.init) {
+            crop = CGPoint(x: x, y: y)
+        } else {
+            crop = nil
+        }
         if let v = d["vAlign"], let a = VAlign(rawValue: v) { vAlign = a }
         if let v = d["half"], let a = HalfPosition(rawValue: v) { halfPosition = a }
         if let v = d["cropMarks"] { cropMarks = (v == "1") }
@@ -1076,7 +1089,7 @@ final class AppState: ObservableObject {
         let settings = LayoutSettings(mode: mode, orientation: orientation, border: border,
                                        customScale: customScale, hAlign: hAlign, vAlign: vAlign,
                                        half: halfPosition, cropMarks: cropMarks, halfSize: halfSize,
-                                       bottomMargin: driverSettings.bottomMargin)
+                                       bottomMargin: driverSettings.bottomMargin, crop: crop)
         let job = PDFPrintJob(url: url, pages: pages, settings: settings, sheet: selectedSheet,
                               paper: paper, intent: intent, blackPoint: blackPoint,
                               tagWithPaperProfile: tagWithPaperProfile, queue: queue, copies: copies,
