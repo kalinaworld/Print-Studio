@@ -446,8 +446,8 @@ struct ControlsPane: View {
                 }
 
                 section("Sheet") {
-                    // Like the Paper row: the sizes, then Edit… to choose which are listed. Buttons only while
-                    // the names fit beside Edit…; a long list or long names get a menu.
+                    // Like the Paper row: the sizes, then Sizes… to choose which are listed. Buttons only while
+                    // the names fit beside it; a long list or long names get a menu.
                     let names = s.visibleSheets.map(\.name)
                     let asButtons = names.count <= 4 && names.joined().count <= 20
                     HStack {
@@ -470,7 +470,7 @@ struct ControlsPane: View {
                             .pickerStyle(.menu)
                             .labelsHidden()
                         }
-                        Button("Edit…") { showSheets = true }
+                        Button("Sizes…") { showSheets = true }
                             .help("Choose which sheet sizes are listed")
                     }
                     if !Printer.feeds.isEmpty {
