@@ -125,7 +125,7 @@ enum Spooler {
     /// Looks at the print queue (local only, never touches the USB link) before anything is sent.
     static func preflight(queue: String) -> Preflight {
         if Printer.requiresEpsonDriver && !Printer.queueUsesEpsonDriver(queue) {
-            return .offline("The print queue \"\(queue)\" isn't using Epson's \(Printer.model) driver (AirPrint ignores the paper, quality and color settings), so nothing was sent. In System Settings > Printers & Scanners, add the printer again and pick \"\(Printer.fullName) Series\" under Use, or type that queue's name under Advanced > Print queue.")
+            return .offline("The print queue \"\(queue)\" isn't using Epson's \(Printer.model) driver (AirPrint ignores the paper, quality and color settings), so nothing was sent. In System Settings > Printers & Scanners, add the printer again and pick \"\(Printer.fullName) Series\" under Use, or pick a queue marked Epson driver in Settings > Printer.")
         }
         if let p = CUPS.printer(queue), p.isOffline {
             return .offline("The printer looks offline or paused, so nothing was sent. Check that it is on and connected to the network (or USB), then try again.")

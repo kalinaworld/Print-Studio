@@ -145,6 +145,18 @@ final class AppState: ObservableObject {
     @Published var checkPaperSize: Bool = true { didSet { save() } }
     /// Ask before printing a photo at low resolution or one Fill would crop heavily (View menu).
     @Published var checkPrintSize: Bool = true { didSet { save() } }
+    /// The tab the Settings window shows.
+    @Published var settingsTab: SettingsTab = .papers
+
+    /// Opens the Settings window (Cmd-,) on one tab.
+    func openSettings(_ tab: SettingsTab) {
+        settingsTab = tab
+        // SwiftUI's Settings scene answers this action; macOS 12 and older call it showPreferencesWindow:.
+        if !NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) {
+            NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+    }
 
     // Color
     @Published var intent: Intent = .relative { didSet { save(); scheduleGamutRefresh() } }
@@ -1012,17 +1024,17 @@ final class AppState: ObservableObject {
         startPrint(dryRun: false, skipChecks: true)
     }
 
-    /// Prints, and stops the resolution and crop check from now on (View menu turns it back on).
+    /// Prints, and stops the resolution and crop check from now on (Settings > Printer or the View menu turns it back on).
     func printAndStopSizeCheck() {
         checkPrintSize = false
-        logLine("Resolution and crop warning turned off. Turn it back on in the View menu (Warn About Low Resolution or Heavy Crops).")
+        logLine("Resolution and crop warning turned off. Turn it back on in Settings > Printer, or the View menu.")
         printAnyway()
     }
 
-    /// Prints, and stops comparing the printer's paper setting from now on (View menu turns it back on).
+    /// Prints, and stops comparing the printer's paper setting from now on (Settings > Printer or the View menu turns it back on).
     func printAndStopPaperCheck() {
         checkPaperSize = false
-        logLine("Paper setting warning turned off. Turn it back on in the View menu (Warn When Printer Paper Setting Differs).")
+        logLine("Paper setting warning turned off. Turn it back on in Settings > Printer, or the View menu.")
         printAnyway()
     }
 

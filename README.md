@@ -26,7 +26,7 @@ There is no ready-made download. You build the app once on your own Mac, which t
 2. In System Settings > Printers & Scanners, add the printer. Under Use, pick "EPSON SC-P900 Series", not AirPrint
    or Secure AirPrint. The app sends Epson's own print settings, and the AirPrint driver does not understand them.
 3. The app prints to the queue named EPSON_SC_P900_Series. If yours has another name, it uses the first queue with
-   "P900" in its name. Advanced > Print queue lists every queue with the driver it uses (Epson driver, AirPrint),
+   "P900" in its name. Settings > Printer lists every queue with the driver it uses (Epson driver, AirPrint),
    so you can pick another.
 
 ### 2. Install paper profiles
@@ -40,7 +40,7 @@ The app looks for printer profiles in these folders:
 
 For third-party paper (Canson, Hahnemühle, Moab, Red River and so on), download the SC-P900 profile from the paper
 maker's website and copy the .icc or .icm file into ~/Library/ColorSync/Profiles. Restart the app to see new papers.
-Each paper is paired with an Epson media type automatically. Check the pairing with the Edit… button next to the paper menu, where you
+Each paper is paired with an Epson media type automatically. Check the pairing with the Edit… button next to the paper menu (Settings > Papers), where you
 can also hide papers you never use.
 
 ### 3. Build and install the app
@@ -82,8 +82,8 @@ The ET-8550 build:
 - Matte Hahnemühle papers default to Velvet Fine Art and glossy ones to Premium Semigloss, as on Hahnemühle's
   ET-8550 charts.
 
-On either printer, Sizes… next to the Sheet menu hides sheet sizes you never use. Sheet names follow the in/cm
-Units switch (4 × 6 is 10 × 15 cm), and until you change the list, a Mac set to metric starts with the metric sizes
+On either printer, Sizes… next to the Sheet menu (Settings > Sheet Sizes) hides sheet sizes you never use. Sheet names follow the Units
+setting (Settings > General; 4 × 6 is 10 × 15 cm), and until you change the list, a Mac set to metric starts with the metric sizes
 (A4, A3, A3+, 10 × 15, 13 × 18) and new prints on A4.
 
 ### 4. Try it without paper
@@ -102,7 +102,13 @@ is printed.
 - Position buttons for Fit, Fill and Custom
 - Crop marks (not available borderless)
 - Under the preview, orange notes flag low resolution (under 180 ppi) and a Fill that cuts off more than a quarter of
-  the photo. Below 150 ppi, or past a quarter cut off, Print asks first (View > Warn About Low Resolution or Heavy Crops)
+  the photo. Below 150 ppi, or past a quarter cut off, Print asks first (Settings > Printer)
+
+## Settings
+
+Settings (Cmd-,) holds what you set once: Papers (which profiles show and their media types), Sheet Sizes, Printer
+(the print queue, the checks before printing, PDF options) and General (units, date taken). The Edit… and Sizes…
+buttons next to the Paper and Sheet menus open it on their tab. File > Load Test Chart opens the test chart.
 
 ## Gamut warning and intent suggestion
 

@@ -32,6 +32,7 @@ struct P900PrintApp: App {
                     .keyboardShortcut("o", modifiers: .command)
                 Divider()
                 Button("Install Photoshop Script…") { PhotoshopScript.install() }
+                Button("Load Test Chart") { state.loadTestChart() }
             }
             CommandGroup(after: .toolbar) {
                 Toggle("Show Date Photo Taken", isOn: Binding(get: { state.showDateTaken },
@@ -45,6 +46,10 @@ struct P900PrintApp: App {
                 Button("Print") { state.startPrint(dryRun: false) }
                     .keyboardShortcut("p", modifiers: .command)
             }
+        }
+        Settings {
+            SettingsView()
+                .environmentObject(state)
         }
         Window("All Prints", id: "all-prints") {
             AllPrintsView()

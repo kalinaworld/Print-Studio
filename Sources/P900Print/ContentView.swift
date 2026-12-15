@@ -186,7 +186,7 @@ struct PreviewPane: View {
                             Text(blocked.lastPathComponent)
                                 .font(.headline)
                                 .foregroundStyle(.secondary)
-                            Text("To import this PDF, turn on Multi-page PDF printing under Advanced.")
+                            Text("To import this PDF, turn on Multi-page PDF printing in Settings > Printer.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
@@ -472,8 +472,6 @@ struct CornerHandle: View {
 
 struct ControlsPane: View {
     @EnvironmentObject var s: AppState
-    @ViewState private var showPapers = false
-    @ViewState private var showSheets = false
 
     private let numberFormat = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...2))
 
@@ -490,7 +488,7 @@ struct ControlsPane: View {
                             }
                         }
                         .labelsHidden()
-                        Button("Edit…") { showPapers = true }
+                        Button("Edit…") { s.openSettings(.papers) }
                     }
                     if let p = s.selectedPaper {
                         Text("Printer media: \(Printer.mediaName(p.mediaCode))")
@@ -524,7 +522,7 @@ struct ControlsPane: View {
                             .pickerStyle(.menu)
                             .labelsHidden()
                         }
-                        Button("Sizes…") { showSheets = true }
+                        Button("Sizes…") { s.openSettings(.sheets) }
                             .help("Choose which sheet sizes are listed")
                     }
                     if !Printer.feeds.isEmpty {
@@ -569,17 +567,6 @@ struct ControlsPane: View {
                     if s.mode.choice == .fill {
                         switchRow("Borderless", Binding(get: { s.mode == .bleed }, set: { s.mode = $0 ? .bleed : .fill }),
                                   help: "Prints to the paper's edge with the printer's borderless setting, with no white border")
-                    }
-
-                    HStack {
-                        Text("Units")
-                        Picker("", selection: $s.useCM) {
-                            Text("in").tag(false)
-                            Text("cm").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 90)
                     }
 
                     if s.mode != .bleed {
@@ -816,19 +803,6 @@ struct ControlsPane: View {
                     .padding(.top, 6)
                 }
 
-                DisclosureGroup("Advanced") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        QueuePicker()
-                        Toggle("Tag PDF with paper profile (tested: leave off)", isOn: $s.tagWithPaperProfile)
-                        Toggle("Multi-page PDF printing", isOn: $s.pdfEnabled)
-                        Button("Load test chart") { s.loadTestChart() }
-                        Text("An 8.5 x 11 chart with color patches, gray steps, gradients and fine lines, for comparing settings on paper.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.top, 6)
-                }
-
                 if let last = s.logText.components(separatedBy: "\n")
                     .last(where: { !$0.isEmpty && !$0.hasPrefix("lp ") }) {
                     // Just the latest plain-language message; the full detail lives on the Log tab.
@@ -848,12 +822,6 @@ struct ControlsPane: View {
             .padding(.vertical, 20)
         }
         .background(s.palette.panel)
-        .sheet(isPresented: $showPapers) {
-            PapersSheet().environmentObject(s)
-        }
-        .sheet(isPresented: $showSheets) {
-            SheetsSheet().environmentObject(s)
-        }
     }
 
     // MARK: pieces
@@ -1030,145 +998,6 @@ struct GamutAdviceView: View {
             .overlay(RoundedRectangle(cornerRadius: 6)
                 .strokeBorder(strong ? s.palette.accent.opacity(0.6) : Color.clear, lineWidth: 1))
         }
-    }
-}
-
-// MARK: - Paper list editor
-
-struct PapersSheet: View {
-    @EnvironmentObject var s: AppState
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Papers").font(.headline)
-            Text("Printer profiles found in your ColorSync folders. Untick the ones you never use, and check that each one is paired with the right printer media type.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            List(s.papers) { p in
-                HStack {
-                    Toggle("", isOn: Binding(get: { !p.hidden }, set: { s.setHidden(p.id, !$0) }))
-                        .labelsHidden()
-                    Text(p.name)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Picker("", selection: Binding(get: { p.mediaCode }, set: { s.setMedia(p.id, $0) })) {
-                        ForEach(Printer.mediaTypes) { m in
-                            Text(m.name).tag(m.code)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 250)
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(16)
-        .frame(width: 660, height: 540)
-    }
-}
-
-// MARK: - Print queue
-
-/// The print queues on this Mac, with the driver each uses, so an AirPrint queue for the same printer
-/// can't be picked by mistake. This printer's queues using Epson's driver come first.
-struct QueuePicker: View {
-    @EnvironmentObject var s: AppState
-    @ViewState private var queues: [QueueChoice] = []
-
-    struct QueueChoice: Identifiable, Hashable {
-        let name: String
-        let label: String
-        var id: String { name }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Print queue")
-                Picker("", selection: $s.queue) {
-                    ForEach(queues) { q in
-                        Text(q.label).tag(q.name)
-                    }
-                }
-                .labelsHidden()
-                Button { reload() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless)
-                    .help("Look for print queues again")
-            }
-            if Printer.requiresEpsonDriver && !Printer.queueUsesEpsonDriver(s.queue) {
-                Text("This queue doesn't use Epson's \(Printer.model) driver, so the app won't print to it. Pick one marked Epson driver.")
-                    .font(.caption)
-                    .foregroundStyle(Color.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .onAppear { reload() }
-    }
-
-    private func reload() {
-        let found = CUPS.printers()
-        func isThisPrinter(_ name: String) -> Bool { name.lowercased().contains(Printer.queueMatch) }
-        var list: [(rank: Int, choice: QueueChoice)] = found.map { p in
-            let epson = Printer.queueUsesEpsonDriver(p.name)
-            let shown = p.info.isEmpty ? p.name : p.info
-            let kind = epson ? "Epson driver" : (p.makeAndModel.lowercased().contains("airprint") ? "AirPrint" : "other driver")
-            let rank = isThisPrinter(p.name) ? (epson ? 0 : 1) : 2
-            return (rank, QueueChoice(name: p.name, label: "\(shown) (\(kind))"))
-        }
-        // Keep the current choice in the list even if the queue is gone, so the menu shows what is set.
-        if !list.contains(where: { $0.choice.name == s.queue }) {
-            list.append((3, QueueChoice(name: s.queue, label: "\(s.queue) (not found)")))
-        }
-        queues = list.sorted { ($0.rank, $0.choice.label) < ($1.rank, $1.choice.label) }.map(\.choice)
-    }
-}
-
-// MARK: - Sheet size list editor
-
-struct SheetsSheet: View {
-    @EnvironmentObject var s: AppState
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Sheet sizes").font(.headline)
-            Text("Sizes the \(Printer.model) driver can print. Untick the ones you never use to keep the Sheet picker short.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            List(SheetSize.all) { sh in
-                HStack {
-                    Toggle("", isOn: Binding(get: { !s.hiddenSheets.contains(sh.id) },
-                                             set: { on in
-                                                 if on { s.hiddenSheets.remove(sh.id) } else { s.hiddenSheets.insert(sh.id) }
-                                             }))
-                        .labelsHidden()
-                        // The last size shown can't be hidden.
-                        .disabled(!s.hiddenSheets.contains(sh.id) && s.visibleSheets.count == 1)
-                    Text(sh.name)
-                    Text(sh.dimensions)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if !sh.borderless {
-                        Text("no borderless")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(16)
-        .frame(width: 420, height: 440)
     }
 }
 
