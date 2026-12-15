@@ -145,4 +145,57 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(l.trim.width, 288 + 72, accuracy: 0.01)
         XCTAssertEqual(l.trim.height, 432 + 72, accuracy: 0.01)
     }
+
+    // MARK: Custom reaching the paper's edge
+
+    private func onA4(_ frame: CGSize?, scale: Double = 1, printer: PrinterModel = .et8550,
+                      bottomMargin: Double = 0) -> LayoutResult {
+        withPrinter(printer) {
+            let a4 = Printer.sheets.first { $0.id == "a4" }!
+            return LayoutEngine.compute(sheet: a4, mode: .custom, orientation: .portrait, pixels: tall, dpi: 300,
+                                        borderInches: 0, customScale: scale, hAlign: .center, vAlign: .middle,
+                                        half: .top, cropMarks: true, bottomMargin: bottomMargin, customFrame: frame)
+        }
+    }
+
+    func testCustomAsWideAsTheSheetPrintsBorderless() {
+        // 21 x 26 cm on A4: wider than the 20.4 cm inside the driver's margins, so it goes borderless.
+        let l = onA4(CGSize(width: 21 / 2.54, height: 26 / 2.54))
+        XCTAssertTrue(l.bleed)
+        XCTAssertTrue(l.autoBorderless)
+        XCTAssertFalse(l.overflow)
+        XCTAssertFalse(l.cropMarks)
+        XCTAssertEqual(l.printed.width, 21 / 2.54 * 72, accuracy: 0.01)
+        XCTAssertEqual(Double(l.printed.minX), 0, accuracy: 0.5)
+    }
+
+    func testCustomInsideTheMarginsStaysBordered() {
+        let l = onA4(CGSize(width: 20 / 2.54, height: 26 / 2.54))
+        XCTAssertFalse(l.bleed)
+        XCTAssertFalse(l.autoBorderless)
+        XCTAssertFalse(l.overflow)
+    }
+
+    func testCustomWithKeepRatioAlsoGoesBorderless() {
+        // 4000 px at 300 ppi is 13.3 in wide: far past A4, so borderless too.
+        XCTAssertTrue(onA4(nil, scale: 1).autoBorderless)
+        XCTAssertFalse(onA4(nil, scale: 0.5).bleed)
+    }
+
+    func testCustomFromTheRearSlotCantGoBorderlessAndWarns() {
+        let l = onA4(CGSize(width: 21 / 2.54, height: 26 / 2.54), bottomMargin: 56.6)
+        XCTAssertFalse(l.bleed)
+        XCTAssertTrue(l.overflow)
+        XCTAssertNotNil(SizeCheck.note(ppi: nil, crop: nil, overflow: true))
+        XCTAssertNotNil(SizeCheck.warning(ppi: nil, crop: nil, borderless: false, overflow: "Rear slot."))
+    }
+
+    func testP900BorderlessCustomKeepsItsPlaceOnTheBiggerCanvas() {
+        // The P900's borderless page is 14 pt larger on every side: the print moves with it, so it lands
+        // at the same place on the paper.
+        let l = onA4(CGSize(width: 21 / 2.54, height: 26 / 2.54), printer: .p900)
+        XCTAssertTrue(l.autoBorderless)
+        XCTAssertEqual(Double(l.printed.minX), 14, accuracy: 0.5)
+        XCTAssertEqual(l.pageW, 595.3 + 28, accuracy: 0.5)
+    }
 }

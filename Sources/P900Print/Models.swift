@@ -147,6 +147,8 @@ struct LayoutResult {
     var cropMarks: Bool
     var markScale: Double   // crop mark size for this sheet
     var halfMaxLong: Double? = nil  // half-sheet mode: longest photo edge that fits the half, points
+    var autoBorderless = false      // Custom reaching the paper's edge, printed borderless to get there
+    var overflow = false            // Custom past the printable area on a sheet or feed with no borderless
     var clip: CGRect? = nil         // Fill, and Custom with Keep ratio off: the window the photo is cropped to; the photo itself spills past it
 
     /// The part of the photo that ends up on paper.
@@ -335,14 +337,42 @@ enum LayoutEngine {
             rect = place(w, h, in: inner, hAlign: ha, vAlign: va)
         }
 
-        return LayoutResult(canvasW: canvasW, canvasH: canvasH, pageW: pageW, pageH: pageH,
-                            landscape: landscape, bleed: bleed, margin: sheet.margin,
-                            rect: rect,
-                            // The cut: around the white border with crop marks; the photo itself when the border
-                            // runs to the paper's edge.
-                            trim: fromEdge ? (clip ?? rect) : (clip ?? rect).insetBy(dx: CGFloat(-b), dy: CGFloat(-b)),
-                            otherCell: other, cropMarks: marks, markScale: sheet.markScale,
-                            halfMaxLong: halfMaxLong, clip: clip)
+        var result = LayoutResult(canvasW: canvasW, canvasH: canvasH, pageW: pageW, pageH: pageH,
+                                  landscape: landscape, bleed: bleed, margin: sheet.margin,
+                                  rect: rect,
+                                  // The cut: around the white border with crop marks; the photo itself when the border
+                                  // runs to the paper's edge.
+                                  trim: fromEdge ? (clip ?? rect) : (clip ?? rect).insetBy(dx: CGFloat(-b), dy: CGFloat(-b)),
+                                  otherCell: other, cropMarks: marks, markScale: sheet.markScale,
+                                  halfMaxLong: halfMaxLong, clip: clip)
+
+        // Custom reaching into the driver's margin: the printer can't put ink there, so the print goes borderless
+        // when this sheet and feed allow it (no rear slot, which is the only feed with extra bottom room).
+        // Otherwise it stays as it is, and overflow tells the controls to warn.
+        if mode == .custom {
+            let printableArea = printable(sheet.margin).insetBy(dx: -0.5, dy: -0.5)
+            if !printableArea.contains(result.printed) {
+                if sheet.borderless && extra == 0 {
+                    // The borderless canvas can be larger than the paper (P900): move everything by the difference.
+                    let dx = landscape ? (sheet.bleedH - sheet.paperH) / 2 : (sheet.bleedW - sheet.paperW) / 2
+                    let dy = landscape ? (sheet.bleedW - sheet.paperW) / 2 : (sheet.bleedH - sheet.paperH) / 2
+                    func shift(_ r: CGRect) -> CGRect { r.offsetBy(dx: CGFloat(dx), dy: CGFloat(dy)) }
+                    result.canvasW = sheet.bleedW
+                    result.canvasH = sheet.bleedH
+                    result.pageW = landscape ? sheet.bleedH : sheet.bleedW
+                    result.pageH = landscape ? sheet.bleedW : sheet.bleedH
+                    result.bleed = true
+                    result.cropMarks = false
+                    result.rect = shift(result.rect)
+                    result.trim = shift(result.trim)
+                    result.clip = result.clip.map(shift)
+                    result.autoBorderless = true
+                } else {
+                    result.overflow = true
+                }
+            }
+        }
+        return result
     }
 
     /// Puts a w x h box inside avail using the alignment. If the box is bigger than the space, it is centered.

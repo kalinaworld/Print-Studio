@@ -74,6 +74,13 @@ struct ControlsPane: View {
                         Text(problem)
                             .font(.caption)
                             .foregroundStyle(Color.orange)
+                    } else if s.layout?.autoBorderless == true {
+                        Text(Printer.borderlessExtra == 0
+                             ? "Reaches the paper's edge, so it prints borderless. Epson enlarges the page slightly: a few millimeters are trimmed off the edges that touch the paper's edge."
+                             : "Reaches the paper's edge, so it prints borderless.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     } else if s.mode == .bleed && Printer.borderlessExtra == 0 {
                         Text("Borderless: Epson enlarges the page slightly, so a few millimeters are trimmed off each edge.")
                             .font(.caption)

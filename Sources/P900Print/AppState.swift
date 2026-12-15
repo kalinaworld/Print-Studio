@@ -442,13 +442,8 @@ final class AppState: ObservableObject {
                 s += ", shrunk to fit the half"
             }
         }
-        if mode == .custom {
-            let printableW = (l.pageW - 2 * l.margin) / 72
-            let printableH = (l.pageH - 2 * l.margin) / 72
-            if Double(w) > printableW + 0.01 || Double(h) > printableH + 0.01 {
-                s += ", larger than the printable area"
-            }
-        }
+        if l.autoBorderless { s += ", borderless" }
+        if l.overflow { s += ", larger than the printable area" }
         return s
     }
 
@@ -465,10 +460,19 @@ final class AppState: ObservableObject {
     }
 
     /// Size problems shown in orange under the preview: low resolution, a heavy Fill crop.
-    var sizeNote: String? { SizeCheck.note(ppi: printPPI, crop: fillCrop) }
+    var sizeNote: String? { SizeCheck.note(ppi: printPPI, crop: fillCrop, overflow: layout?.overflow == true) }
+
+    /// Custom past the printable area where it can't go borderless: why not, for the warning.
+    var overflowReason: String? {
+        guard !isPDF, let l = layout, l.overflow else { return nil }
+        if driverSettings.feed == .rearSlot { return "Borderless isn't available from the rear slot." }
+        return "The \(Printer.model) driver has no borderless \(selectedSheet.name)."
+    }
 
     /// What to ask about before printing, or nil: under 150 ppi, or Fill cutting more than a quarter.
-    var sizeWarning: String? { SizeCheck.warning(ppi: printPPI, crop: fillCrop, borderless: mode == .bleed) }
+    var sizeWarning: String? {
+        SizeCheck.warning(ppi: printPPI, crop: fillCrop, borderless: mode == .bleed, overflow: overflowReason)
+    }
 
     // MARK: Loading images
 

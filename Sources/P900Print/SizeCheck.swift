@@ -22,8 +22,9 @@ enum SizeCheck {
         return cutW >= cutH ? Crop(share: cutW, wide: true) : Crop(share: cutH, wide: false)
     }
 
-    static func note(ppi: Double?, crop: Crop?) -> String? {
+    static func note(ppi: Double?, crop: Crop?, overflow: Bool = false) -> String? {
         var notes: [String] = []
+        if overflow { notes.append("Larger than the printable area: the edges won't print") }
         if let ppi = ppi, ppi < notePPI {
             notes.append(ppi < warnPPI ? "Low resolution: may look soft or show pixels" : "A bit low on resolution for close viewing")
         }
@@ -33,8 +34,12 @@ enum SizeCheck {
         return notes.isEmpty ? nil : notes.joined(separator: " · ")
     }
 
-    static func warning(ppi: Double?, crop: Crop?, borderless: Bool) -> String? {
+    /// overflow: why the print can't go borderless to reach past the driver's margin, or nil when it fits.
+    static func warning(ppi: Double?, crop: Crop?, borderless: Bool, overflow: String? = nil) -> String? {
         var lines: [String] = []
+        if let why = overflow {
+            lines.append("This print is larger than the printable area, so its edges won't print: the printer keeps a white margin there. \(why) Make it smaller to keep the whole photo.")
+        }
         if let ppi = ppi, ppi < warnPPI {
             lines.append(String(format: "This photo prints at %.0f ppi at this size, so it may look soft or show pixels. A smaller size or a larger file would look sharper.", ppi))
         }
