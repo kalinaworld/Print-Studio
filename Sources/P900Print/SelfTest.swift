@@ -104,9 +104,17 @@ enum SelfTest {
             }
         }
 
+        // The driver options a real job on this sheet and paper would carry, so the check script runs
+        // the PDFs through the print filters with exactly what the app sends.
+        let options = Printer.driverOptions(sheet: sheet, bleed: false,
+                                            mediaCode: PaperCatalog.guessMedia(for: wanted),
+                                            driver: DriverSettings())
         let rect = layout.rect
         let json: [String: Any] = [
             "profile": wanted,
+            "printer": Printer.current.rawValue,
+            "model": Printer.fullName,
+            "options": options.filter { $0.0 != "print-scaling" }.map { "\($0.0)=\($0.1)" },
             "cols": cols,
             "rows": rows,
             "pdfs": pdfNames,

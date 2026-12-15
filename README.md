@@ -147,9 +147,12 @@ The gamut overlay works on top of the soft proof.
 ## Paper-free color check
 
     python3 check_color_pipeline.py
+    python3 check_color_pipeline.py --app "~/Applications/Print Studio ET-8550.app"
 
 Pushes a patch chart through the same print filters a real job uses, writes the result to a file instead of
-the printer, and compares the colors. Uses no ink or paper. Report goes to color-check.txt.
+the printer, and compares the colors. Uses no ink or paper. It works with any build: it asks the app which
+printer it is for and which driver options it sends, and uses that printer's Epson driver. Report goes to
+color-check.txt (color-check-et8550.txt for the ET-8550). Add a profile file name to check another paper.
 
 ## Test without wasting paper
 
