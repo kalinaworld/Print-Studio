@@ -2,7 +2,7 @@
 
 A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900.
 Only the controls you use: paper (profile + media type paired), sheet size, orientation,
-fit in margins / fill inside a border / full bleed / custom size, rendering intent, black point compensation, copies.
+fit in margins / fill (bordered or borderless) / custom size, rendering intent, black point compensation, copies.
 
 Fixed on purpose: Max Quality, SuperPhoto 5760 dpi, High Speed, Finest Detail, driver color management Off.
 The app does the color conversion itself (Little CMS), the same way Photoshop Manages Colors does.
@@ -91,12 +91,14 @@ is printed.
 
 ## Layout options
 
-- Fit / Fill / Full bleed / Custom / Half sheet (top, bottom, left or right, leaves the other half free, 0.5 in gap)
-- Fill covers the area inside the margins and border, like full bleed with a white edge, and crops the rest.
+- Fit / Fill / Custom / Half sheet (top, bottom, left or right, leaves the other half free, 0.5 in gap)
+- Fill covers the area inside the border and crops the rest. Turn on Borderless for full bleed, to the paper's edge.
   The alignment buttons choose which part of the photo is kept.
+- Border: in Fit and Fill, the white edge from the paper's edge to the photo (at least the printer's 3 mm margin,
+  up to 5 cm). With crop marks, the white around the photo up to the marks.
 - In Half sheet, the photo fills the half by default. Type W or H, or drag a corner, for an exact size; Fill half resets it
-- Position buttons for Fit and Custom
-- Crop marks (not available in Full bleed)
+- Position buttons for Fit, Fill and Custom
+- Crop marks (not available borderless)
 
 ## Gamut warning and intent suggestion
 

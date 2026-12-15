@@ -504,13 +504,18 @@ struct ControlsPane: View {
 
                 Divider().opacity(0.6)
                 section("Layout") {
-                    Picker("", selection: $s.mode) {
-                        ForEach(LayoutMode.allCases) { m in
+                    Picker("", selection: Binding(get: { s.mode.choice },
+                                                  set: { if $0 != s.mode.choice { s.mode = $0 } })) {
+                        ForEach(LayoutMode.choices) { m in
                             Text(m.label).tag(m)
                         }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
+                    if s.mode.choice == .fill {
+                        switchRow("Borderless", Binding(get: { s.mode == .bleed }, set: { s.mode = $0 ? .bleed : .fill }),
+                                  help: "Prints to the paper's edge with the printer's borderless setting, with no white border")
+                    }
 
                     HStack {
                         Text("Units")
@@ -574,13 +579,14 @@ struct ControlsPane: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    if s.mode == .fill {
-                        Text("Covers the space inside the border and crops the rest. The buttons below pick which part is kept.")
+                    if s.mode.choice == .fill {
+                        Text(s.mode == .bleed ? "Covers the whole sheet and crops the rest. The buttons below pick which part is kept."
+                                              : "Covers the space inside the border and crops the rest. The buttons below pick which part is kept.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if s.mode == .fit || s.mode == .fill || s.mode == .custom {
+                    if s.mode == .fit || s.mode.choice == .fill || s.mode == .custom {
                         Picker("", selection: $s.vAlign) {
                             ForEach(VAlign.allCases) { v in
                                 Text(v.label).tag(v)

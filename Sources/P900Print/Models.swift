@@ -6,6 +6,10 @@ import CoreGraphics
 enum LayoutMode: String, CaseIterable, Identifiable {
     case fit, fill, bleed, custom, half
     var id: String { rawValue }
+    /// The layout buttons. Full bleed is Fill with Borderless on, so it has no button of its own.
+    static let choices: [LayoutMode] = [.fit, .fill, .custom, .half]
+    /// The button that shows as selected.
+    var choice: LayoutMode { self == .bleed ? .fill : self }
     var label: String {
         switch self {
         case .fit: return "Fit"
@@ -244,13 +248,14 @@ enum LayoutEngine {
             clip = window
 
         case .bleed:
+            // Fill, borderless: the photo covers the whole page, and the alignment picks the crop.
             var w = pageW
             var h = w / aspect
             if h < pageH {
                 h = pageH
                 w = h * aspect
             }
-            rect = CGRect(x: (pageW - w) / 2, y: (pageH - h) / 2, width: w, height: h)
+            rect = CGRect(x: (pageW - w) * hAlign.factor, y: (pageH - h) * vAlign.factor, width: w, height: h)
 
         case .custom:
             let w = pw / useDPI * 72 * max(customScale, 0.01)
