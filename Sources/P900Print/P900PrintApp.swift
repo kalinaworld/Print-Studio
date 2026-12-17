@@ -14,13 +14,13 @@ struct P900PrintApp: App {
     }
 
     var body: some Scene {
-        Window("Kalina Print Studio", id: "main") {
+        Window(AppConfig.appName, id: "main") {
             ContentView()
                 .environmentObject(state)
         }
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("About Kalina Print Studio") { Support.showAbout() }
+                Button("About \(AppConfig.appName)") { Support.showAbout() }
             }
             CommandGroup(replacing: .help) {
                 Button("Support Print Studio…") { NSWorkspace.shared.open(Support.shopURL) }
@@ -30,17 +30,29 @@ struct P900PrintApp: App {
                     .keyboardShortcut("n", modifiers: .command)
                 Button("Open Image…") { state.openPanel() }
                     .keyboardShortcut("o", modifiers: .command)
+                Divider()
+                Button("Install Photoshop Script…") { PhotoshopScript.install() }
+                Button("Load Test Chart") { state.loadTestChart() }
             }
             CommandGroup(after: .toolbar) {
+                Button(state.tab == .log ? "Hide Log" : "Show Log") { state.toggleLog() }
+                    .keyboardShortcut("l", modifiers: .command)
+                Divider()
                 Toggle("Show Date Photo Taken", isOn: Binding(get: { state.showDateTaken },
                                                               set: { state.showDateTaken = $0 }))
                 Toggle("Warn When Printer Paper Setting Differs", isOn: Binding(get: { state.checkPaperSize },
                                                                          set: { state.checkPaperSize = $0 }))
+                Toggle("Warn About Low Resolution or Heavy Crops", isOn: Binding(get: { state.checkPrintSize },
+                                                                          set: { state.checkPrintSize = $0 }))
             }
             CommandGroup(replacing: .printItem) {
                 Button("Print") { state.startPrint(dryRun: false) }
                     .keyboardShortcut("p", modifiers: .command)
             }
+        }
+        Settings {
+            SettingsView()
+                .environmentObject(state)
         }
         Window("All Prints", id: "all-prints") {
             AllPrintsView()

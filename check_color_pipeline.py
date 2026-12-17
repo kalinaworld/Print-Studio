@@ -1,33 +1,72 @@
 #!/usr/bin/env python3
 """
-Paper-free color check for P900 Print.
+Paper-free color check for Print Studio.
 
 Renders a patch chart through the app's real color pipeline, pushes the resulting PDF through the
 same macOS/Epson print filters a real job uses, but writes the result to a file instead of the printer.
 Then it reads the patch colors back out and compares them with what the app converted.
 
-Run:  python3 check_color_pipeline.py [paper-profile-file-name]
-Uses no ink and no paper. Writes color-check.txt next to this script.
+Run:  python3 check_color_pipeline.py [--app "~/Applications/Bonjour Print Studio.app"] [paper-profile-file-name]
+Works with any build: it reads which printer the app is for from the app, and the driver options from
+the app's self test. Without --app it checks Kalina Print Studio (P900). Without a paper it uses the
+app's default paper. Uses no ink and no paper. Writes color-check.txt (color-check-<printer>.txt for
+printers other than the P900) next to this script.
 """
+import glob
 import json
 import os
+import plistlib
 import struct
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-APP = os.path.expanduser("~/Applications/Kalina Print Studio.app/Contents/MacOS/P900Print")
-SYSTEM_PPD = "/etc/cups/ppd/EPSON_SC_P900_Series.ppd"
-LOCAL_PPD = os.path.join(HERE, "EPSON_SC_P900_Series.ppd")
-OUT = os.path.join(HERE, "selftest")
-REPORT = os.path.join(HERE, "color-check.txt")
-PAPER = sys.argv[1] if len(sys.argv) > 1 else "cifa_p900_ragphot310_m_bk.icc"
 
-# The same driver options the app sends with a real job (Letter, sheet, Fine Art Matte, color management off).
-JOB_OPTIONS = [
+args = sys.argv[1:]
+APP_BUNDLE = os.path.expanduser("~/Applications/Kalina Print Studio.app")
+if "--app" in args:
+    i = args.index("--app")
+    APP_BUNDLE = os.path.expanduser(args[i + 1])
+    del args[i:i + 2]
+PAPER = args[0] if args else None
+APP = os.path.join(APP_BUNDLE, "Contents/MacOS/P900Print")
+
+
+def app_printer():
+    """The printer the app was built for (build.sh --printer), from its Info.plist."""
+    try:
+        with open(os.path.join(APP_BUNDLE, "Contents/Info.plist"), "rb") as fh:
+            return plistlib.load(fh).get("PrintStudioPrinter", "p900")
+    except OSError:
+        return "p900"
+
+
+PRINTER = app_printer()
+OUT = os.path.join(HERE, "selftest") if PRINTER == "p900" else os.path.join(HERE, "selftest", PRINTER)
+REPORT = os.path.join(HERE, "color-check.txt" if PRINTER == "p900" else "color-check-%s.txt" % PRINTER)
+
+# Used when the app's self test doesn't list its options (an older build): a P900 job on Letter,
+# Fine Art Matte, color management off.
+P900_OPTIONS = [
     "PageSize=Letter", "EPIJ_Size=4", "EPIJ_PSrc=2", "EPIJ_Medi=183", "EPIJ_Ink_=1",
     "EPIJ_Mode=3", "EPIJ_CMat=3", "EPIJ_PrntMode=4", "EPIJ_Qual=52", "EPIJ_Bi_D=1", "EPIJ_FDet=1",
 ]
+JOB_OPTIONS = P900_OPTIONS
+
+
+def find_ppd(model):
+    """The installed Epson-driver PPD for this printer model, or the P900 copy kept in the repo."""
+    want = (model or "").replace("EPSON", "").replace("SC-", "").strip().lower()
+    for path in sorted(glob.glob("/etc/cups/ppd/*.ppd")):
+        try:
+            with open(path, encoding="latin-1") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        if "*OpenUI *EPIJ_Medi" in text and want and want in text.lower():
+            return path
+    local = os.path.join(HERE, "EPSON_SC_P900_Series.ppd")
+    return local if PRINTER == "p900" else None
 
 lines = []
 
@@ -172,11 +211,13 @@ def run_variant(label, pdf, expected, ppd):
 
 
 def main():
+    global JOB_OPTIONS
     if not os.path.exists(APP):
-        say("Kalina Print Studio is not installed at %s. Run ./build.sh first." % APP)
+        say("No app at %s. Run ./build.sh first, or pass --app with the app's path." % APP_BUNDLE)
         return
-    say("Building the test chart with the app's color pipeline (paper profile: %s)..." % PAPER)
-    res = subprocess.run([APP, "--selftest", OUT, PAPER], capture_output=True, text=True)
+    say("Building the test chart with the app's color pipeline (%s, paper profile: %s)..."
+        % (os.path.basename(APP_BUNDLE), PAPER or "the app's default"))
+    res = subprocess.run([APP, "--selftest", OUT] + ([PAPER] if PAPER else []), capture_output=True, text=True)
     if res.returncode != 0:
         say("self test failed: " + (res.stderr or res.stdout).strip())
         return
@@ -184,8 +225,16 @@ def main():
         expected = json.load(fh)
     for n in expected.get("notes", []):
         say("note: " + n)
+    JOB_OPTIONS = expected.get("options") or P900_OPTIONS
+    say("printer: %s, paper: %s" % (expected.get("model", "EPSON SC-P900"), expected.get("profile")))
+    say("driver options: " + " ".join(JOB_OPTIONS))
 
-    ppd = SYSTEM_PPD if os.access(SYSTEM_PPD, os.R_OK) else LOCAL_PPD
+    ppd = find_ppd(expected.get("model", "EPSON SC-P900"))
+    if not ppd:
+        say("No print queue with Epson's driver for %s was found, so the print filters can't be run."
+            % expected.get("model"))
+        return
+    say("driver file: " + ppd)
     results = {}
     for label, name in (("tagged", expected["pdfs"]["tagged"]), ("device", expected["pdfs"]["device"])):
         say()
@@ -196,7 +245,7 @@ def main():
     if results.get("tagged"):
         say("Keep 'Tag PDF with the paper profile' ON (default).")
     elif results.get("device"):
-        say("Turn 'Tag PDF with the paper profile' OFF in Advanced.")
+        say("Turn 'Tag PDF with the paper profile' OFF in Settings > Printer.")
     else:
         say("Neither variant passed. Send color-check.txt to Claude.")
 

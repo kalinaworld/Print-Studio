@@ -6,21 +6,13 @@ import ImageIO
 // MARK: - Ink constants
 
 enum Ink {
-    static let names = ["Matte Black", "Photo Black", "Gray", "Light Gray", "Cyan",
-                        "Vivid Magenta", "Light Cyan", "Vivid Light Magenta", "Yellow", "Violet"]
-    static let rgb: [(Double, Double, Double)] = [
-        (0.20, 0.20, 0.20), (0.0, 0.0, 0.0), (0.60, 0.60, 0.60), (0.75, 0.75, 0.75),
-        (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-        (1.0, 0.95, 0.0), (0.18, 0.19, 0.57),
-    ]
-    /// Brighter versions of the swatches for drawing on the dark UI (the two blacks and Violet vanish otherwise).
-    static let display: [(Double, Double, Double)] = [
-        (0.42, 0.44, 0.47), (0.13, 0.13, 0.14), (0.60, 0.60, 0.60), (0.78, 0.78, 0.78),
-        (0.0, 0.68, 0.94), (0.93, 0.0, 0.55), (0.56, 0.85, 0.97), (0.97, 0.68, 0.80),
-        (1.0, 0.95, 0.0), (0.32, 0.34, 0.85),
-    ]
-    /// The P900 prints with Matte Black on matte papers and Photo Black on glossy ones.
-    static let matteCodes: Set<String> = ["183", "53", "88", "17", "181", "14", "2", "155"]
+    /// The printer's cartridges, in the order it reports them over IPP. The two blacks are always first.
+    static var names: [String] { Printer.profile.inks.map(\.name) }
+    static var rgb: [(Double, Double, Double)] { Printer.profile.inks.map(\.rgb) }
+    /// Brighter versions of the swatches for drawing on the dark UI (the blacks and Violet vanish otherwise).
+    static var display: [(Double, Double, Double)] { Printer.profile.inks.map(\.display) }
+    static var matteCodes: Set<String> { Printer.profile.matteCodes }
+    static var tracksBlackSwitches: Bool { Printer.profile.tracksBlackSwitches }
     static func blackInk(forMedia code: String) -> String {
         matteCodes.contains(code) ? "Matte Black" : "Photo Black"
     }
@@ -157,7 +149,7 @@ final class PrintStats: ObservableObject {
 
     init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        dir = base.appendingPathComponent("P900Print", isDirectory: true)
+        dir = base.appendingPathComponent(AppConfig.dataFolder, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         records = load("prints.json")
         for i in records.indices { records[i].paper = PaperCatalog.currentName(records[i].paper) }
@@ -241,7 +233,7 @@ final class PrintStats: ObservableObject {
     // MARK: Recording
 
     static let historyRoot: URL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Pictures/P900 Print History", isDirectory: true)
+        .appendingPathComponent("Pictures/\(AppConfig.historyFolder)", isDirectory: true)
 
     func openHistoryFolder() {
         try? FileManager.default.createDirectory(at: Self.historyRoot, withIntermediateDirectories: true)
@@ -270,7 +262,7 @@ final class PrintStats: ObservableObject {
         if let r = resultText.range(of: "request id is ") {
             jobID = String(resultText[r.upperBound...].prefix { !$0.isWhitespace })
         }
-        let area = Double(job.layout.rect.width * job.layout.rect.height) / 5184.0
+        let area = Double(job.layout.printed.width * job.layout.printed.height) / 5184.0
         var rec = PrintRecord(date: Date(),
                               title: job.imageURL.displayName,
                               paper: job.paper.name, mediaCode: job.paper.mediaCode,

@@ -73,10 +73,10 @@ struct StatusPill: View {
 
     private var color: Color {
         switch mon.phase {
-        case .idle: return Color(hex: 0x4CAF6A)
-        case .printing: return Color(hex: 0x4DA3FF)
+        case .idle: return s.palette.ok
+        case .printing: return s.palette.busy
         case .waiting, .unknown: return Color.secondary
-        case .offline: return s.palette.accent
+        case .offline: return s.palette.danger
         }
     }
 
@@ -105,8 +105,8 @@ struct StatusPill: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle().fill(warn ? s.palette.accent : color).frame(width: 8, height: 8)
-            Text(label).foregroundStyle(warn ? s.palette.accent : Color.primary)
+            Circle().fill(warn ? s.palette.danger : color).frame(width: 8, height: 8)
+            Text(label).foregroundStyle(warn ? s.palette.danger : Color.primary)
             if let j = mon.jobs.first {
                 Text(title(j))
                     .foregroundStyle(.secondary)

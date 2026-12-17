@@ -2,7 +2,7 @@
 
 A small Mac app that replaces Photoshop's print dialog for the Epson SC-P900.
 Only the controls you use: paper (profile + media type paired), sheet size, orientation,
-fit in margins / full bleed / custom size, rendering intent, black point compensation, copies.
+fit in margins / fill (bordered or borderless) / custom size, rendering intent, black point compensation, copies.
 
 Fixed on purpose: Max Quality, SuperPhoto 5760 dpi, High Speed, Finest Detail, driver color management Off.
 The app does the color conversion itself (Little CMS), the same way Photoshop Manages Colors does.
@@ -26,7 +26,8 @@ There is no ready-made download. You build the app once on your own Mac, which t
 2. In System Settings > Printers & Scanners, add the printer. Under Use, pick "EPSON SC-P900 Series", not AirPrint
    or Secure AirPrint. The app sends Epson's own print settings, and the AirPrint driver does not understand them.
 3. The app prints to the queue named EPSON_SC_P900_Series. If yours has another name, it uses the first queue with
-   "P900" in its name, and you can also type the queue name under Advanced > Print queue in the app.
+   "P900" in its name. Settings > Printer lists every queue with the driver it uses (Epson driver, AirPrint),
+   so you can pick another.
 
 ### 2. Install paper profiles
 
@@ -39,7 +40,7 @@ The app looks for printer profiles in these folders:
 
 For third-party paper (Canson, Hahnemühle, Moab, Red River and so on), download the SC-P900 profile from the paper
 maker's website and copy the .icc or .icm file into ~/Library/ColorSync/Profiles. Restart the app to see new papers.
-Each paper is paired with an Epson media type automatically. Check the pairing with the Edit… button next to the paper menu, where you
+Each paper is paired with an Epson media type automatically. Check the pairing with the Edit… button next to the paper menu (Settings > Papers), where you
 can also hide papers you never use.
 
 ### 3. Build and install the app
@@ -55,6 +56,36 @@ and opens when the build finishes. Run the same command again after you download
 
 Because you built it on your own Mac, macOS does not show the "unidentified developer" warning.
 
+#### Other printers and app names
+
+The same code also builds for the Epson ET-8550. Pick the printer, and optionally the app's name, when you build:
+
+    ./build.sh --printer et8550                     # ~/Applications/Print Studio ET-8550.app
+    ./build.sh --printer et8550 --name "My Studio"  # ~/Applications/My Studio.app
+
+Each name is its own app, with its own settings, papers, print history and Photoshop inbox, so a P900 build and an
+ET-8550 build can sit side by side. A plain `./build.sh` builds Kalina Print Studio for the SC-P900, as always.
+Each build comes with a Photoshop script made for that app: File > Install Photoshop Script… in the app copies it
+into Photoshop, where it shows under File > Scripts after a restart.
+
+The ET-8550 build:
+
+- Uses the queue that runs Epson's "EPSON ET-8550 Series" driver, and refuses an AirPrint queue, which ignores the
+  paper and quality settings.
+- Reads Epson's ET-8550 profiles from `/Library/Printers/EPSON/InkjetPrinter2/ICCProfiles/EP2006PM1.profiles`, and
+  starts with profiles made for other printers hidden.
+- Adds a Feed menu (Auto, cassettes, rear feeder, rear slot), remembered per paper. The rear slot keeps a 20 mm
+  bottom margin and has no borderless printing.
+- Has 4 × 6, 5 × 7, 8 × 10, 8.5 × 11, 11 × 14, 12 × 18 and 13 × 19 sheets. 11 × 14 and 12 × 18 are custom sizes to the
+  driver, so they can't print borderless.
+- Prints at Best or High quality, 720 dpi. Extras are Thick paper and High speed.
+- Matte Hahnemühle papers default to Velvet Fine Art and glossy ones to Premium Semigloss, as on Hahnemühle's
+  ET-8550 charts.
+
+On either printer, Sizes… next to the Sheet menu (Settings > Sheet Sizes) hides sheet sizes you never use. Sheet names follow the Units
+setting (Settings > General; 4 × 6 is 10 × 15 cm), and until you change the list, a Mac set to metric starts with the metric sizes
+(A4, A3, A3+, 10 × 15, 13 × 18) and new prints on A4.
+
 ### 4. Try it without paper
 
 Open a photo with Cmd-O and press "Preview PDF". It shows exactly what would be sent to the printer, and nothing
@@ -62,10 +93,22 @@ is printed.
 
 ## Layout options
 
-- Fit / Full bleed / Custom / Half sheet (top, bottom, left or right, leaves the other half free, 0.5 in gap)
+- Fit / Fill / Custom / Half sheet (top, bottom, left or right, leaves the other half free, 0.5 in gap)
+- Fill covers the area inside the border and crops the rest. Turn on Borderless for full bleed, to the paper's edge.
+  Drag the photo in the preview, or use the alignment buttons, to choose which part is kept.
+- Border: in Fit and Fill, the white edge from the paper's edge to the photo (at least the printer's 3 mm margin,
+  up to 5 cm). With crop marks, the white around the photo up to the marks.
 - In Half sheet, the photo fills the half by default. Type W or H, or drag a corner, for an exact size; Fill half resets it
-- Position buttons for Fit and Custom
-- Crop marks (not available in Full bleed)
+- Position buttons for Fit, Fill and Custom
+- Crop marks (not available borderless)
+- Under the preview, orange notes flag low resolution (under 180 ppi) and a Fill that cuts off more than a quarter of
+  the photo. Below 150 ppi, or past a quarter cut off, Print asks first (Settings > Printer)
+
+## Settings
+
+Settings (Cmd-,) holds what you set once: Papers (which profiles show and their media types), Sheet Sizes, Printer
+(the print queue, the checks before printing, PDF options) and General (units, date taken). The Edit… and Sizes…
+buttons next to the Paper and Sheet menus open it on their tab. File > Load Test Chart opens the test chart.
 
 ## Gamut warning and intent suggestion
 
@@ -104,9 +147,22 @@ The gamut overlay works on top of the soft proof.
 ## Paper-free color check
 
     python3 check_color_pipeline.py
+    python3 check_color_pipeline.py --app "~/Applications/Print Studio ET-8550.app"
 
 Pushes a patch chart through the same print filters a real job uses, writes the result to a file instead of
-the printer, and compares the colors. Uses no ink or paper. Report goes to color-check.txt.
+the printer, and compares the colors. Uses no ink or paper. It works with any build: it asks the app which
+printer it is for and which driver options it sends, and uses that printer's Epson driver. Report goes to
+color-check.txt (color-check-et8550.txt for the ET-8550). Add a profile file name to check another paper.
+
+## Tests
+
+    swift test
+
+Checks what the app sends to the printer (every sheet, feed, borderless and quality, against each printer's PPD
+and a saved copy in Tests/PrintStudioTests/Fixtures), where the photo lands on the page, the paper media guesses
+and names, the sizes a new install starts with, and the resolution and crop warnings. Needs Xcode; build.sh
+does not. GitHub runs them on every push. After a deliberate change to the driver options, run
+`RECORD_FIXTURES=1 swift test` once and review the fixture diff before committing it.
 
 ## Test without wasting paper
 

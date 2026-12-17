@@ -13,6 +13,32 @@ enum PipelineError: LocalizedError {
 }
 
 enum ColorPipeline {
+    /// macOS's sRGB profile written to a file once, for Little CMS. The black and white photo mode sends
+    /// sRGB: the driver makes the black and white itself, so the paper profile isn't used.
+    static let sRGBProfileURL: URL? = {
+        guard let cs = CGColorSpace(name: CGColorSpace.sRGB), let data = cs.copyICCData() else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(AppConfig.dataFolder, isDirectory: true)
+            .appendingPathComponent("sRGB.icc")
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        return (try? (data as Data).write(to: url)) != nil ? url : nil
+    }()
+
+    /// Where the image is converted to for this job: the paper profile, or sRGB in black and white mode.
+    static func target(paper: PaperPreset, driver: DriverSettings) throws -> URL {
+        guard driver.blackAndWhite != nil else { return paper.url }
+        guard let url = sRGBProfileURL else { throw PipelineError.failed("Could not write the sRGB profile.") }
+        return url
+    }
+
+    /// The log line that says what the image was converted to.
+    static func describe(paper: PaperPreset, intent: Intent, blackPoint: Bool, driver: DriverSettings) -> String {
+        if let bw = driver.blackAndWhite {
+            return "Sent as sRGB for \(Printer.blackAndWhiteName): \(bw.toning.label) toning, \(bw.tone.label) tone, on \(Printer.mediaName(paper.mediaCode))."
+        }
+        return "Converted to \(paper.name), \(intent.label)\(blackPoint ? ", black point compensation" : "")."
+    }
+
     /// Resamples the image to targetW x targetH, converts it from its own profile to the
     /// paper profile (with the chosen intent and black point compensation), and returns
     /// an 8-bit image ready to embed in the PDF.

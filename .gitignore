@@ -6,6 +6,7 @@ printer-info.txt
 printer-status.txt
 profiles.txt
 color-check.txt
+color-check-*.txt
 hotpress-search.txt
 ipp-usb.txt
 
@@ -18,6 +19,8 @@ Share/*.zip
 # Selftest large generated files (raw raster outputs, too big for GitHub)
 selftest/*.ras
 selftest/*.pdf
+# Checks for printers other than the P900 write to selftest/<printer>/
+selftest/*/
 
 # macOS
 .DS_Store

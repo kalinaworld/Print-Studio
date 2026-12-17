@@ -4,7 +4,7 @@ import Foundation
 final class InboxWatcher {
     static var folder: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/P900Print/Inbox", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/\(AppConfig.dataFolder)/Inbox", isDirectory: true)
     }
 
     private var source: DispatchSourceFileSystemObject?

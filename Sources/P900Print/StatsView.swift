@@ -38,14 +38,14 @@ struct StatsView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("EPSON SC-P900").font(.title2.weight(.semibold))
+                Text(Printer.fullName).font(.title2.weight(.semibold))
                 HStack(spacing: 6) {
-                    Text(mon.phase == .printing ? "Printer is printing" : "Printer is \(stats.reading?.state ?? "unknown")")
+                    Text(mon.phase == .printing ? "Printing" : (stats.reading?.state).map { "Printer is \($0)" } ?? "Status unknown")
                         .font(.callout).foregroundStyle(.secondary)
                     if mon.jobs.count > 0 {
                         Text("·").font(.callout).foregroundStyle(.secondary)
                         Text(mon.jobs.count == 1 ? "1 job in queue" : "\(mon.jobs.count) jobs in queue")
-                            .font(.callout).foregroundStyle(s.palette.accent)
+                            .font(.callout).foregroundStyle(s.palette.busy)
                     }
                 }
             }
@@ -56,12 +56,14 @@ struct StatsView: View {
                 }
                 .help("Removes all waiting jobs from the CUPS print queue")
             }
-            Button("Refresh") {
-                stats.refreshInk(queue: s.queue)
-                mon.refresh(queue: s.queue)
-            }
-            if !stats.hasAutoLevels {
-                Button("Enter levels…") { showLevels = true }
+            if stats.channelStats().contains(where: { $0.level != nil }) {
+                Button("Refresh") {
+                    stats.refreshInk(queue: s.queue)
+                    mon.refresh(queue: s.queue)
+                }
+                if !stats.hasAutoLevels {
+                    Button("Enter levels…") { showLevels = true }
+                }
             }
         }
     }
@@ -71,15 +73,41 @@ struct StatsView: View {
     private var inkSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionTitle("Ink")
-            if !stats.hasAutoLevels {
-                Text("Could not read ink levels from the printer. Check that it is on and on the network, then press Refresh. You can also type levels in from System Settings > Printers & Scanners > Supply Levels with Enter levels.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             let rows = stats.channelStats()
-            VStack(spacing: 8) {
-                ForEach(rows) { r in inkRow(r) }
+            if rows.allSatisfy({ $0.level == nil }) {
+                // Nothing to draw: one clear message instead of a column of empty bars.
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "drop.triangle")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("No ink levels yet")
+                            .font(.headline)
+                        Text("Check that the printer is on and on the network, then press Refresh. Or type the levels in from System Settings > Printers & Scanners > Supply Levels.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Button("Refresh") {
+                                stats.refreshInk(queue: s.queue)
+                                mon.refresh(queue: s.queue)
+                            }
+                            Button("Enter levels…") { showLevels = true }
+                        }
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(s.palette.tile))
+            } else {
+                if !stats.hasAutoLevels {
+                    Text("Could not read ink levels from the printer; these were typed in.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                VStack(spacing: 8) {
+                    ForEach(rows) { r in inkRow(r) }
+                }
             }
             if let checked = stats.lastChecked {
                 Text("Last checked \(checked.formatted(date: .abbreviated, time: .standard))")
@@ -88,13 +116,11 @@ struct StatsView: View {
             if let last = stats.snapshots.last {
                 Text("Levels last changed \(last.date.formatted(date: .abbreviated, time: .shortened)) (\(last.source == "cups" ? "read from the printer" : "typed in"))")
                     .font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text("No levels recorded yet.").font(.caption).foregroundStyle(.secondary)
             }
             // Say so when a check was skipped or failed, so old numbers don't pass as fresh.
             if !stats.readNote.isEmpty && stats.readNote != "Levels read from the printer." {
-                Text(stats.readNote)
-                    .font(.caption).foregroundStyle(s.palette.accent)
+                Label(stats.readNote, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(s.palette.danger)
             }
         }
     }
@@ -105,7 +131,7 @@ struct StatsView: View {
         return HStack(spacing: 10) {
             Circle().fill(color).frame(width: 12, height: 12)
                 .overlay(Circle().stroke(Color.white.opacity(0.55), lineWidth: 1))
-            Text(r.name).frame(width: 140, alignment: .leading)
+            Text(r.name).lineLimit(1).frame(width: 170, alignment: .leading)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.secondary.opacity(0.2))
@@ -115,8 +141,8 @@ struct StatsView: View {
                 }
             }
             .frame(height: 10)
-            Text(r.level.map { "\($0)%" } ?? "n/a")
-                .monospacedDigit()
+            Text(r.level.map { "\($0)%" } ?? "–")
+                .font(.body.monospacedDigit())
                 .frame(width: 44, alignment: .trailing)
             Text(detail(r))
                 .font(.caption).foregroundStyle(.secondary)
@@ -151,9 +177,11 @@ struct StatsView: View {
                 tile("Prints", "\(stats.totalPrints)")
                 tile("Last 30 days", "\(stats.printsLast30Days)")
                 tile("Paper used", String(format: "%.1f sq ft", stats.totalSqFt))
-                tile("Black ink switches", "\(stats.blackSwitches)")
+                if Ink.tracksBlackSwitches {
+                    tile("Black ink switches", "\(stats.blackSwitches)")
+                }
             }
-            if stats.blackSwitches > 0 {
+            if Ink.tracksBlackSwitches && stats.blackSwitches > 0 {
                 Text("Going between Matte Black and Photo Black papers makes the printer swap and purge ink. Batching prints by paper type saves ink.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -163,7 +191,7 @@ struct StatsView: View {
     private func tile(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.weight(.medium)).monospacedDigit()
+            Text(value).font(.title2.weight(.medium).monospacedDigit())
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -181,7 +209,7 @@ struct StatsView: View {
     }
 
     private func sheetLabel(_ id: String) -> String {
-        SheetSize.all.first(where: { $0.id == id })?.label ?? id
+        SheetSize.all.first(where: { $0.id == id })?.name ?? id
     }
 
     private func breakdown(_ title: String, _ rows: [(String, Int)]) -> some View {
@@ -220,7 +248,7 @@ struct StatsView: View {
             }
             let all = stats.records.sorted { $0.date > $1.date }
             if all.isEmpty {
-                Text("Every print you send from this app is saved here with a copy of the file, a thumbnail and the settings you used. The copies live in Pictures, in a folder called P900 Print History.")
+                Text("Every print you send from this app is saved here with a copy of the file, a thumbnail and the settings you used. The copies live in Pictures, in a folder called \(AppConfig.historyFolder).")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -237,7 +265,8 @@ struct StatsView: View {
     }
 
     private func sectionTitle(_ t: String) -> some View {
-        Text(t.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        Text(t.uppercased()).font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -303,7 +332,7 @@ struct HistoryRow: View {
     @ViewState private var confirmRemove = false
 
     private var sheetLabel: String {
-        SheetSize.all.first(where: { $0.id == record.sheetID })?.label ?? record.sheetID
+        SheetSize.all.first(where: { $0.id == record.sheetID })?.name ?? record.sheetID
     }
 
     private var sourceURL: URL? {
@@ -364,7 +393,7 @@ struct AllPrintsView: View {
     @ViewState private var query = ""
 
     private func sheetLabel(_ id: String) -> String {
-        SheetSize.all.first(where: { $0.id == id })?.label ?? id
+        SheetSize.all.first(where: { $0.id == id })?.name ?? id
     }
 
     private var filtered: [PrintRecord] {
@@ -433,7 +462,6 @@ struct AllPrintsView: View {
         }
         .frame(minWidth: 680, minHeight: 480)
         .background(s.palette.pane)
-        .fontDesign(.monospaced)
         .tint(s.palette.accent)
         .preferredColorScheme(.dark)
     }
