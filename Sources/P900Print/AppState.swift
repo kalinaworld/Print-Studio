@@ -213,6 +213,9 @@ final class AppState: ObservableObject {
 
     private let inbox = InboxWatcher()
     private var pendingSettings: [String: String]?
+    /// True while init reads the saved settings. Each one it sets fires didSet, and saving at that point
+    /// would write the defaults of the settings not read yet over the saved ones.
+    private var restoringSettings = true
 
     init() {
         let d = UserDefaults.standard
@@ -240,6 +243,7 @@ final class AppState: ObservableObject {
         }
         rebuildPapers()
         sessions = [PrintSession(id: activeID)]
+        restoringSettings = false
     }
 
     // MARK: Gamut check
@@ -387,6 +391,7 @@ final class AppState: ObservableObject {
     // MARK: Persistence
 
     private func save() {
+        guard !restoringSettings else { return }
         let d = UserDefaults.standard
         d.set(paperID, forKey: "paperID")
         d.set(sheetID, forKey: "sheetID")
